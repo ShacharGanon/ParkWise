@@ -1,30 +1,58 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { ChevronRight, ParkingSquare, Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router';
 
 export default function Welcome() {
   const navigate = useNavigate();
   const [isChecking, setIsChecking] = useState(false);
+  const [cachedSpots, setCachedSpots] = useState<number | null>(null);
+
+  // Pre-fetch lot capacity in the background on mount
+  useEffect(() => {
+    fetch('http://localhost:5000/api/spots/availability')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && typeof data.total_available === 'number') {
+          setCachedSpots(data.total_available);
+        } else {
+          setCachedSpots(0);
+        }
+      })
+      .catch(() => {
+        setCachedSpots(0);
+      });
+  }, []);
 
   const handleGetStarted = async () => {
+    // If we already know the lot is full (0 spots), go straight to parking-full
+    if (cachedSpots === 0) {
+      navigate('/parking-full');
+      return;
+    }
+
     setIsChecking(true);
     try {
       const response = await fetch('http://localhost:5000/api/spots/availability');
       if (response.ok) {
         const data = await response.json();
-        // If 0 spots are available, immediately redirect to Parking Lot Full view
         if (data.total_available === 0) {
           navigate('/parking-full');
           return;
         }
+        navigate('/find-spot');
+        return;
       }
+      // If server returned error, treat as full
+      navigate('/parking-full');
+      return;
     } catch (error) {
-      console.warn('[Welcome] Could not reach availability API:', error);
+      console.warn('[Welcome] Server unreachable, directing to parking-full:', error);
+      // Never transition to FindSpot when server is unreachable or lot is full
+      navigate('/parking-full');
+      return;
     } finally {
       setIsChecking(false);
     }
-
-    navigate('/find-spot');
   };
 
   return (

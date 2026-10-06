@@ -71,6 +71,7 @@ export default function FindSpot() {
       if (!response.ok) {
         throw new Error(`Server returned status ${response.status}`);
       }
+      const data = await response.json();
       setAvailability(data);
       if (data.total_available === 0) {
         navigate('/parking-full');
