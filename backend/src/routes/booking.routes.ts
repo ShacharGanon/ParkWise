@@ -182,6 +182,8 @@ bookingRouter.post('/reserve', async (req: Request, res: Response) => {
  * Step-by-step navigation instructions
  * GET /api/navigation/route (Matches User Story 4 test)
  */
+import { generateTurnByTurnDirections } from '../services/navigation/navigation.service.js';
+
 export const navigationRouter = Router();
 
 navigationRouter.get('/route', (req: Request, res: Response) => {
@@ -205,14 +207,17 @@ navigationRouter.get('/route', (req: Request, res: Response) => {
   const shortestPaths = findShortestPaths(graph, 'ENTRY');
   const routeWaypoints = reconstructPath(shortestPaths.previous, assignedSpot, 'ENTRY');
 
-  const steps = routeWaypoints.length > 0
+  const waypoints = routeWaypoints.length > 0
     ? routeWaypoints
     : ['ENTRY', 'INTERSECTION_1', assignedSpot];
+
+  const steps = generateTurnByTurnDirections(assignedSpot, waypoints);
 
   return res.status(200).json({
     status: 200,
     user_id: userId,
     assigned_spot: assignedSpot,
+    waypoints,
     steps,
   });
 });

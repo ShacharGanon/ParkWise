@@ -211,6 +211,9 @@ describe('Core REST API Endpoints', () => {
       expect(res.body.steps).toBeDefined();
       expect(Array.isArray(res.body.steps)).toBe(true);
       expect(res.body.steps.length).toBeGreaterThan(0);
+      expect(res.body.steps[0]).toHaveProperty('number');
+      expect(res.body.steps[0]).toHaveProperty('text');
+      expect(res.body.steps[0]).toHaveProperty('direction');
     });
   });
 

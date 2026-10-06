@@ -1,5 +1,5 @@
 import { ArrowLeft, ShoppingCart, Zap, Accessibility } from 'lucide-react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useLocation } from 'react-router';
 
 type SpotType = 'available' | 'occupied' | 'electric' | 'assigned' | 'disabled';
 
@@ -22,7 +22,7 @@ const sections = [
   parkingSections.slice(4, 6),
 ];
 
-function SpotCell({ type }: { type: SpotType }) {
+function SpotCell({ type, label }: { type: SpotType; label?: string }) {
   const base = 'relative rounded-md flex items-center justify-center transition-transform';
 
   const styles: Record<SpotType, string> = {
@@ -37,7 +37,7 @@ function SpotCell({ type }: { type: SpotType }) {
     <div className={`${styles[type]} w-8 h-9`}>
       {type === 'disabled' && <Accessibility className="w-3.5 h-3.5 text-white" strokeWidth={2.5} />}
       {type === 'electric' && <Zap className="w-3 h-3 text-white" strokeWidth={2.5} />}
-      {type === 'assigned' && <span className="text-[8px] font-black text-indigo-900">B01</span>}
+      {type === 'assigned' && <span className="text-[8px] font-black text-indigo-900">{label || 'B01'}</span>}
     </div>
   );
 }
@@ -54,6 +54,11 @@ function ParkingLane() {
 
 export default function SpotAssigned() {
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const allocation = location.state?.allocation;
+  const assignedSpot = allocation?.assigned_spot || location.state?.assignedSpot || 'A01';
+  const vehicleType = location.state?.vehicleType || 'REGULAR';
 
   return (
     <div className="size-full bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-950">
@@ -80,7 +85,7 @@ export default function SpotAssigned() {
         <div className="text-center mb-5">
           <div className="inline-flex flex-col items-center bg-white/10 backdrop-blur-md rounded-2xl px-8 py-4 border border-white/20 shadow-xl">
             <span className="text-white/60 text-xs uppercase tracking-widest mb-1">החניה שלך</span>
-            <span className="text-white text-7xl font-black leading-none tracking-tight">B01</span>
+            <span className="text-white text-7xl font-black leading-none tracking-tight">{assignedSpot}</span>
             <div className="flex items-center gap-2 mt-3">
               <button className="px-3 py-1 rounded-full bg-indigo-600/60 text-white text-xs font-semibold flex items-center gap-1 hover:bg-indigo-600/80 transition-colors">
                 <ShoppingCart className="w-3 h-3" /> קרוב לקניות
@@ -108,7 +113,11 @@ export default function SpotAssigned() {
                 {sectionRows.map((row, rIdx) => (
                   <div key={rIdx} className="flex gap-1.5 justify-center mb-1.5">
                     {row.map((spot, cIdx) => (
-                      <SpotCell key={`${sIdx}-${rIdx}-${cIdx}`} type={spot} />
+                      <SpotCell
+                        key={`${sIdx}-${rIdx}-${cIdx}`}
+                        type={spot}
+                        label={spot === 'assigned' ? assignedSpot : undefined}
+                      />
                     ))}
                   </div>
                 ))}
@@ -144,7 +153,15 @@ export default function SpotAssigned() {
         {/* Action Buttons */}
         <div className="space-y-3">
           <button
-            onClick={() => navigate('/navigation')}
+            onClick={() =>
+              navigate('/navigation', {
+                state: {
+                  assignedSpot,
+                  allocation,
+                  vehicleType,
+                },
+              })
+            }
             className="w-full bg-gradient-to-r from-cyan-400 to-blue-400 text-white py-4 rounded-2xl font-bold text-base shadow-lg shadow-cyan-900/40 hover:shadow-xl hover:shadow-cyan-900/50 hover:scale-[1.01] transition-all"
           >
             נווט לחניה ✦
