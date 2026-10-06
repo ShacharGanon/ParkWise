@@ -7,6 +7,55 @@ import { findShortestPaths, reconstructPath } from '../engine/dijkstra.js';
 export const bookingRouter = Router();
 
 /**
+ * Live parking spots availability count
+ * GET /api/booking/availability or GET /api/spots/availability
+ * (Supports User Story 1 & User Story 6)
+ */
+bookingRouter.get('/availability', async (_req: Request, res: Response) => {
+  try {
+    const availableResult = await query(
+      `SELECT COUNT(*)::int as total_available
+       FROM parking_spots
+       WHERE status = 'AVAILABLE'`
+    );
+
+    const spotsByTypeResult = await query(
+      `SELECT spot_type, COUNT(*)::int as count
+       FROM parking_spots
+       WHERE status = 'AVAILABLE'
+       GROUP BY spot_type`
+    );
+
+    const totalAvailable = availableResult.rows[0]?.total_available ?? 0;
+
+    const byType: Record<string, number> = {
+      REGULAR: 0,
+      ELECTRIC: 0,
+      ACCESSIBLE: 0,
+    };
+
+    for (const row of spotsByTypeResult.rows) {
+      if (row.spot_type) {
+        byType[row.spot_type] = row.count;
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      total_available: totalAvailable,
+      by_type: byType,
+    });
+  } catch (error: any) {
+    console.error('[Availability Error]:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to retrieve spots availability',
+      error: error?.message,
+    });
+  }
+});
+
+/**
  * Driver spot reservation & allocation
  * POST /api/booking/reserve (Matches User Story 3 and User Story 10)
  */
@@ -167,3 +216,4 @@ navigationRouter.get('/route', (req: Request, res: Response) => {
     steps,
   });
 });
+

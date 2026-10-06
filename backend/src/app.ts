@@ -1,14 +1,11 @@
-import express, { type Request, type Response } from "express";
-import cors from "cors";
-import { checkDbHealth } from "./database/index.js";
-import {
-  getRecentExpirationAudits,
-  expireOverdueReservations,
-} from "./services/expiration/index.js";
-import { authRouter, driverRouter } from "./routes/auth.routes.js";
-import { bookingRouter, navigationRouter } from "./routes/booking.routes.js";
-import { cvRouter } from "./routes/cv.routes.js";
-import { errorHandler } from "./middleware/error.middleware.js";
+import express, { type Request, type Response } from 'express';
+import cors from 'cors';
+import { checkDbHealth } from './database/index.js';
+import { getRecentExpirationAudits, expireOverdueReservations } from './services/expiration/index.js';
+import { authRouter, driverRouter } from './routes/auth.routes.js';
+import { bookingRouter, navigationRouter } from './routes/booking.routes.js';
+import { cvRouter } from './routes/cv.routes.js';
+import { errorHandler } from './middleware/error.middleware.js';
 
 export const app = express();
 
@@ -52,30 +49,29 @@ app.get("/api/reservations/expired/audit", (_req: Request, res: Response) => {
   });
 });
 
-app.post(
-  "/api/reservations/expired/trigger",
-  async (_req: Request, res: Response) => {
-    try {
-      const result = await expireOverdueReservations();
-      res.json({
-        status: "ok",
-        result,
-      });
-    } catch (error: any) {
-      res.status(500).json({
-        status: "error",
-        message: error.message,
-      });
-    }
-  },
-);
+app.post('/api/reservations/expired/trigger', async (_req: Request, res: Response) => {
+  try {
+    const result = await expireOverdueReservations();
+    res.json({
+      status: 'ok',
+      result,
+    });
+  } catch (error: any) {
+    res.status(500).json({
+      status: 'error',
+      message: error.message,
+    });
+  }
+});
 
 // Core REST API Routes
-app.use("/api/auth", authRouter);
-app.use("/api/driver", driverRouter);
-app.use("/api/booking", bookingRouter);
-app.use("/api/navigation", navigationRouter);
-app.use("/api/cv", cvRouter);
+app.use('/api/auth', authRouter);
+app.use('/api/driver', driverRouter);
+app.use('/api/booking', bookingRouter);
+app.use('/api/spots', bookingRouter);
+app.use('/api/navigation', navigationRouter);
+app.use('/api/cv', cvRouter);
 
 // Global Error Handling Middleware
 app.use(errorHandler);
+
