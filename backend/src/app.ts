@@ -1,6 +1,10 @@
 import express, { type Request, type Response } from 'express';
 import cors from 'cors';
 import { checkDbHealth } from './database/index.js';
+import { authRouter, driverRouter } from './routes/auth.routes.js';
+import { bookingRouter, navigationRouter } from './routes/booking.routes.js';
+import { cvRouter } from './routes/cv.routes.js';
+import { errorHandler } from './middleware/error.middleware.js';
 
 export const app = express();
 
@@ -33,3 +37,13 @@ const healthHandler = async (_req: Request, res: Response) => {
 
 app.get('/health', healthHandler);
 app.get('/api/health', healthHandler);
+
+// Core REST API Routes
+app.use('/api/auth', authRouter);
+app.use('/api/driver', driverRouter);
+app.use('/api/booking', bookingRouter);
+app.use('/api/navigation', navigationRouter);
+app.use('/api/cv', cvRouter);
+
+// Global Error Handling Middleware
+app.use(errorHandler);
