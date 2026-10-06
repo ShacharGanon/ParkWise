@@ -1,8 +1,31 @@
-import { ChevronRight, ParkingSquare } from 'lucide-react';
+import { useState } from 'react';
+import { ChevronRight, ParkingSquare, Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router';
 
 export default function Welcome() {
   const navigate = useNavigate();
+  const [isChecking, setIsChecking] = useState(false);
+
+  const handleGetStarted = async () => {
+    setIsChecking(true);
+    try {
+      const response = await fetch('http://localhost:5000/api/spots/availability');
+      if (response.ok) {
+        const data = await response.json();
+        // If 0 spots are available, immediately redirect to Parking Lot Full view
+        if (data.total_available === 0) {
+          navigate('/parking-full');
+          return;
+        }
+      }
+    } catch (error) {
+      console.warn('[Welcome] Could not reach availability API:', error);
+    } finally {
+      setIsChecking(false);
+    }
+
+    navigate('/find-spot');
+  };
 
   return (
     <div className="size-full flex items-center justify-center bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-950">
@@ -35,11 +58,21 @@ export default function Welcome() {
         <div className="w-full space-y-4">
           {/* Get Started Button */}
           <button
-            onClick={() => navigate('/find-spot')}
-            className="w-full bg-gradient-to-r from-blue-400 to-cyan-300 text-white py-4 rounded-full font-semibold text-lg shadow-lg hover:shadow-xl transition-shadow flex items-center justify-center gap-2"
+            onClick={handleGetStarted}
+            disabled={isChecking}
+            className="w-full bg-gradient-to-r from-blue-400 to-cyan-300 text-white py-4 rounded-full font-semibold text-lg shadow-lg hover:shadow-xl transition-shadow flex items-center justify-center gap-2 disabled:opacity-80"
           >
-            Get Started
-            <ChevronRight className="w-5 h-5" />
+            {isChecking ? (
+              <>
+                <Loader2 className="w-5 h-5 animate-spin" />
+                <span>Checking Capacity...</span>
+              </>
+            ) : (
+              <>
+                <span>Get Started</span>
+                <ChevronRight className="w-5 h-5" />
+              </>
+            )}
           </button>
 
           {/* Pagination Dots */}

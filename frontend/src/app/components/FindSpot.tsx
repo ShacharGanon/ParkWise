@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Menu, Car, Zap, Accessibility, Check, RefreshCw } from 'lucide-react';
+import { Menu, Car, Zap, Accessibility, Check, RefreshCw, Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router';
 
 export type VehicleType = 'REGULAR' | 'ELECTRIC' | 'ACCESSIBLE';
@@ -56,12 +56,13 @@ const VEHICLE_OPTIONS: VehicleOption[] = [
 export default function FindSpot() {
   const navigate = useNavigate();
 
-  // Acceptance Criterion: Selectable vehicle types
+  // Selected vehicle type state
   const [selectedType, setSelectedType] = useState<VehicleType>('REGULAR');
 
-  // Real-time server connectivity for available parking spots
+  // Live availability data from backend
   const [availability, setAvailability] = useState<AvailabilityData | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isSearching, setIsSearching] = useState<boolean>(false);
   const [isServerConnected, setIsServerConnected] = useState<boolean>(true);
 
   const fetchAvailability = async () => {
@@ -70,11 +71,14 @@ export default function FindSpot() {
       if (!response.ok) {
         throw new Error(`Server returned status ${response.status}`);
       }
-      const data = await response.json();
       setAvailability(data);
+      if (data.total_available === 0) {
+        navigate('/parking-full');
+        return;
+      }
       setIsServerConnected(true);
     } catch (error) {
-      console.warn('[FindSpot] Failed to fetch live spot availability from server, using fallback:', error);
+      console.warn('[FindSpot] Failed to fetch live spot availability from server:', error);
       setIsServerConnected(false);
     } finally {
       setIsLoading(false);
@@ -83,19 +87,62 @@ export default function FindSpot() {
 
   useEffect(() => {
     fetchAvailability();
-
-    // Poll live availability every 10 seconds for real-time updates
     const interval = setInterval(fetchAvailability, 10000);
     return () => clearInterval(interval);
   }, []);
 
-  const handleFindSpot = () => {
-    navigate('/spot-assigned', {
-      state: { vehicleType: selectedType },
-    });
+  /**
+   * Acceptance Criterion 1: When reservation API indicates the lot is full,
+   * the app automatically transitions to the dedicated "Parking Lot Full" view.
+   */
+  const handleFindSpot = async () => {
+    setIsSearching(true);
+    try {
+      const response = await fetch('http://localhost:5000/api/booking/reserve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          driver_id: 'drv_101',
+          vehicle_type: selectedType,
+        }),
+      });
+
+      const data = await response.json();
+
+      // Check if the backend reservation API indicates the lot is full
+      if (data.status === 'full' || !data.assigned_spot) {
+        navigate('/parking-full', {
+          state: {
+            message: data.message || 'החניון מלא כרגע. אין מקומות פנויים.',
+            vehicleType: selectedType,
+          },
+        });
+      } else {
+        navigate('/spot-assigned', {
+          state: {
+            allocation: data,
+            vehicleType: selectedType,
+          },
+        });
+      }
+    } catch (err) {
+      console.warn('[FindSpot] Booking API call error, evaluating fallback capacity:', err);
+      // If server reported 0 spots or unreachable while empty, go to parking-full
+      if (availability && availability.total_available === 0) {
+        navigate('/parking-full', {
+          state: { vehicleType: selectedType },
+        });
+      } else {
+        // Fallback for UI demonstration
+        navigate('/spot-assigned', {
+          state: { vehicleType: selectedType },
+        });
+      }
+    } finally {
+      setIsSearching(false);
+    }
   };
 
-  // Live count for the selected vehicle type or total available spots
   const availableCount = availability
     ? availability.total_available
     : (isLoading ? '...' : 0);
@@ -116,7 +163,6 @@ export default function FindSpot() {
             <h1 className="text-white text-xl font-semibold">Find a Spot</h1>
           </div>
 
-          {/* Live Server Indicator button */}
           <button
             onClick={fetchAvailability}
             title="Refresh availability"
@@ -170,7 +216,6 @@ export default function FindSpot() {
                       : `${option.inactiveBg} opacity-60 hover:opacity-90 hover:scale-[1.02]`
                   }`}
                 >
-                  {/* Active selection badge */}
                   {isSelected && (
                     <div className="absolute top-2 right-2 w-5 h-5 rounded-full bg-white text-slate-900 flex items-center justify-center shadow-md">
                       <Check className="w-3.5 h-3.5 stroke-[3]" />
@@ -192,14 +237,17 @@ export default function FindSpot() {
         <div className="mt-auto pt-6">
           <button
             onClick={handleFindSpot}
-            disabled={availability?.total_available === 0}
-            className={`w-full py-4 rounded-full font-bold text-lg shadow-lg transition-all ${
-              availability?.total_available === 0
-                ? 'bg-slate-700/60 text-white/40 cursor-not-allowed'
-                : 'bg-gradient-to-r from-blue-400 to-cyan-300 text-white hover:shadow-cyan-400/40 hover:scale-[1.01]'
-            }`}
+            disabled={isSearching}
+            className="w-full bg-gradient-to-r from-blue-400 to-cyan-300 text-white py-4 rounded-full font-bold text-lg shadow-lg hover:shadow-cyan-400/40 hover:scale-[1.01] transition-all flex items-center justify-center gap-2"
           >
-            {availability?.total_available === 0 ? 'Parking Lot Full' : 'Find My Spot'}
+            {isSearching ? (
+              <>
+                <Loader2 className="w-5 h-5 animate-spin" />
+                <span>Searching Best Spot...</span>
+              </>
+            ) : (
+              <span>Find My Spot</span>
+            )}
           </button>
         </div>
 
@@ -207,4 +255,3 @@ export default function FindSpot() {
     </div>
   );
 }
-
