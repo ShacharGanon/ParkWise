@@ -13,11 +13,11 @@ app.use(cors());
 app.use(express.json());
 
 // Base Route
-app.get('/', (_req: Request, res: Response) => {
+app.get("/", (_req: Request, res: Response) => {
   res.json({
-    name: 'ParkWise Backend API',
-    status: 'running',
-    version: '1.0.0',
+    name: "ParkWise Backend API",
+    status: "running",
+    version: "1.0.0",
   });
 });
 
@@ -25,25 +25,25 @@ app.get('/', (_req: Request, res: Response) => {
 const healthHandler = async (_req: Request, res: Response) => {
   const dbHealth = await checkDbHealth();
 
-  const isHealthy = dbHealth.status === 'healthy';
+  const isHealthy = dbHealth.status === "healthy";
   const statusCode = isHealthy ? 200 : 503;
 
   return res.status(statusCode).json({
-    status: isHealthy ? 'ok' : 'degraded',
+    status: isHealthy ? "ok" : "degraded",
     uptime: process.uptime(),
     timestamp: new Date().toISOString(),
     database: dbHealth,
   });
 };
 
-app.get('/health', healthHandler);
-app.get('/api/health', healthHandler);
+app.get("/health", healthHandler);
+app.get("/api/health", healthHandler);
 
 // Background Expiration Auditing and Monitoring endpoints (PW-20)
-app.get('/api/reservations/expired/audit', (_req: Request, res: Response) => {
+app.get("/api/reservations/expired/audit", (_req: Request, res: Response) => {
   const events = getRecentExpirationAudits();
   res.json({
-    status: 'ok',
+    status: "ok",
     totalEvents: events.length,
     events,
   });
