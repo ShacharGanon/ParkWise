@@ -21,51 +21,63 @@ interface NavigationStep {
   distance?: string;
 }
 
-const parkingSections: SpotType[][] = [
-  // Section A — top two rows facing each other
-  ['disabled', 'occupied', 'available', 'occupied', 'available', 'occupied', 'available', 'occupied'],
-  ['disabled', 'available', 'occupied', 'available', 'occupied', 'available', 'occupied', 'available'],
-  // Section B
-  ['disabled', 'occupied', 'available', 'assigned', 'occupied', 'available', 'occupied', 'available'],
-  ['occupied', 'available', 'occupied', 'available', 'occupied', 'electric', 'available', 'occupied'],
-  // Section C
-  ['disabled', 'available', 'occupied', 'available', 'occupied', 'available', 'occupied', 'available'],
-  ['occupied', 'available', 'occupied', 'available', 'occupied', 'available', 'electric', 'occupied'],
-];
-
-// Group into sections of 2 rows with a lane between
-const sections = [
-  parkingSections.slice(0, 2),
-  parkingSections.slice(2, 4),
-  parkingSections.slice(4, 6),
-];
-
-function SpotCell({ type, label }: { type: SpotType; label?: string }) {
-  const base = 'relative rounded-md flex items-center justify-center transition-transform';
-
-  const styles: Record<SpotType, string> = {
-    available: `${base} bg-emerald-400/90 shadow-[0_2px_6px_rgba(52,211,153,0.5)]`,
-    occupied:  `${base} bg-indigo-700/70`,
-    electric:  `${base} bg-sky-400/90 shadow-[0_2px_6px_rgba(56,189,248,0.5)]`,
-    assigned:  `${base} bg-cyan-300 ring-2 ring-white ring-offset-1 ring-offset-transparent shadow-[0_0_12px_rgba(103,232,249,0.8)]`,
-    disabled:  `${base} bg-blue-500/90 shadow-[0_2px_6px_rgba(59,130,246,0.5)]`,
-  };
-
-  return (
-    <div className={`${styles[type]} w-8 h-9`}>
-      {type === 'disabled' && <Accessibility className="w-3.5 h-3.5 text-white" strokeWidth={2.5} />}
-      {type === 'electric' && <Zap className="w-3 h-3 text-white" strokeWidth={2.5} />}
-      {type === 'assigned' && <span className="text-[8px] font-black text-indigo-900">{label || 'B01'}</span>}
-    </div>
-  );
+interface SpotConfig {
+  code: string;
+  type: 'accessible' | 'electric' | 'regular';
+  bay: 'left' | 'right';
+  bayIndex: number; // 0 to 4
 }
 
-function ParkingLane() {
+const GARAGE_SPOTS: SpotConfig[] = [
+  { code: 'A01', type: 'accessible', bay: 'left', bayIndex: 0 },
+  { code: 'A02', type: 'accessible', bay: 'left', bayIndex: 1 },
+  { code: 'A03', type: 'electric', bay: 'left', bayIndex: 2 },
+  { code: 'A04', type: 'electric', bay: 'left', bayIndex: 3 },
+  { code: 'A05', type: 'regular', bay: 'left', bayIndex: 4 },
+  { code: 'A06', type: 'regular', bay: 'right', bayIndex: 0 },
+  { code: 'A07', type: 'regular', bay: 'right', bayIndex: 1 },
+  { code: 'A08', type: 'regular', bay: 'right', bayIndex: 2 },
+  { code: 'A09', type: 'regular', bay: 'right', bayIndex: 3 },
+  { code: 'A10', type: 'regular', bay: 'right', bayIndex: 4 },
+];
+
+function SpotCell({
+  code,
+  type,
+  isAssigned,
+}: {
+  code: string;
+  type: 'accessible' | 'electric' | 'regular';
+  isAssigned: boolean;
+}) {
+  const isAccessible = type === 'accessible';
+  const isElectric = type === 'electric';
+
+  if (isAssigned) {
+    return (
+      <div className="relative flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 font-bold shadow-[0_0_15px_rgba(34,211,238,0.8)] border border-white animate-pulse">
+        <div className="flex items-center gap-1">
+          {isAccessible && <Accessibility className="w-3.5 h-3.5 text-slate-950" strokeWidth={2.5} />}
+          {isElectric && <Zap className="w-3.5 h-3.5 text-amber-950 fill-amber-950" />}
+          <span className="text-xs font-black">{code}</span>
+        </div>
+        <span className="text-[8px] uppercase font-black bg-slate-950/20 px-1 rounded">
+          יעד
+        </span>
+      </div>
+    );
+  }
+
   return (
-    <div className="flex items-center justify-center my-1">
-      <div className="flex-1 border-t-2 border-dashed border-white/15" />
-      <span className="mx-2 text-[10px] text-white/30 uppercase tracking-widest">lane</span>
-      <div className="flex-1 border-t-2 border-dashed border-white/15" />
+    <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-white/5 border border-white/10">
+      <div className="flex items-center gap-1">
+        {isAccessible && <Accessibility className="w-3 h-3 text-blue-400" />}
+        {isElectric && <Zap className="w-3 h-3 text-amber-400 fill-amber-400" />}
+        <span className="text-[11px] font-medium text-white/70">{code}</span>
+      </div>
+      <span className="text-[8px] text-emerald-400/80 bg-emerald-500/10 px-1 rounded">
+        פנוי
+      </span>
     </div>
   );
 }
@@ -92,31 +104,35 @@ export default function Navigation() {
   const assignedSpot = (
     location.state?.assignedSpot ||
     location.state?.allocation?.assigned_spot ||
-    'B01'
-  ).toUpperCase();
+    'A01'
+  ).toUpperCase().trim();
 
   const [steps, setSteps] = useState<NavigationStep[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+
+  const leftBaySpots = GARAGE_SPOTS.filter((s) => s.bay === 'left');
+  const rightBaySpots = GARAGE_SPOTS.filter((s) => s.bay === 'right');
+  const targetSpotConfig = GARAGE_SPOTS.find((s) => s.code === assignedSpot) || GARAGE_SPOTS[0];
 
   // Fallback instructions if server is unreachable
   const fallbackSteps: NavigationStep[] = [
     {
       number: 1,
-      text: 'Drive straight 20m from the main entrance along the central lane.',
+      text: 'Drive straight 15m from the main entrance along the central lane.',
       direction: 'straight',
-      distance: '20m',
-    },
-    {
-      number: 2,
-      text: `Keep right at Intersection 1 into Aisle ${assignedSpot[0] || 'B'} (follow one-way traffic).`,
-      direction: 'turn_right',
       distance: '15m',
     },
     {
+      number: 2,
+      text: `Follow the central lane and turn ${targetSpotConfig.bay} towards bay ${assignedSpot}.`,
+      direction: targetSpotConfig.bay === 'left' ? 'turn_left' : 'turn_right',
+      distance: '8m',
+    },
+    {
       number: 3,
-      text: `Spot ${assignedSpot} is on your left, marked with cyan indicator.`,
+      text: `Spot ${assignedSpot} is on your ${targetSpotConfig.bay}, marked with cyan indicator.`,
       direction: 'arrive',
-      distance: '5m',
+      distance: '3m',
     },
   ];
 
@@ -132,11 +148,9 @@ export default function Navigation() {
       .then((data) => {
         if (!isMounted) return;
         if (data && Array.isArray(data.steps) && data.steps.length > 0) {
-          // If steps are objects
           if (typeof data.steps[0] === 'object') {
             setSteps(data.steps);
           } else {
-            // If raw strings, format them into step cards
             setSteps(
               data.steps.map((node: string, index: number) => ({
                 number: index + 1,
@@ -168,64 +182,77 @@ export default function Navigation() {
 
   return (
     <div className="size-full bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-950">
-      <div className="w-full max-w-md h-full mx-auto flex flex-col px-5 py-8">
+      <div className="w-full max-w-md h-full mx-auto flex flex-col px-5 py-6">
 
         {/* Header */}
-        <div className="flex items-center justify-between mb-5">
+        <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-3">
             <button
               onClick={() => navigate('/spot-assigned', { state: location.state })}
-              className="w-10 h-10 rounded-xl bg-white/10 backdrop-blur flex items-center justify-center hover:bg-white/20 transition-colors"
+              className="w-9 h-9 rounded-xl bg-white/10 backdrop-blur flex items-center justify-center hover:bg-white/20 transition-colors"
             >
-              <X className="w-5 h-5 text-white" />
+              <X className="w-4 h-4 text-white" />
             </button>
-            <h1 className="text-white text-lg font-semibold">Navigation → {assignedSpot}</h1>
+            <h1 className="text-white text-base font-semibold">ניווט לחניה {assignedSpot}</h1>
           </div>
           <div className="px-2.5 py-1 rounded-full bg-white/10 text-cyan-300 text-[11px] font-medium flex items-center gap-1 border border-cyan-400/20">
             <span>Indoor Guidance</span>
           </div>
         </div>
 
-        {/* Parking Lot Map */}
-        <div className="bg-indigo-900/50 backdrop-blur-md rounded-2xl p-4 border border-white/10 shadow-2xl mb-5 flex flex-col justify-center relative overflow-hidden">
+        {/* Parking Lot Map with Active Route Path */}
+        <div className="bg-indigo-900/40 backdrop-blur-md rounded-2xl p-3 border border-white/10 shadow-2xl mb-3 flex flex-col justify-between relative overflow-hidden">
           
-          {/* Active Navigation Path (Visual indicator) */}
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-32 h-32 border-l-2 border-b-2 border-cyan-400 rounded-bl-xl opacity-50 z-0 pointer-events-none blur-[1px]"></div>
-          
-          <div className="relative z-10">
-            {/* Entrance label */}
-            <div className="flex items-center gap-2 mb-3">
-              <div className="flex-1 h-px bg-white/20" />
-              <span className="text-white/40 text-[10px] uppercase tracking-widest">כניסה (Entry)</span>
-              <div className="flex-1 h-px bg-white/20" />
-            </div>
+          {/* Entrance header */}
+          <div className="flex items-center justify-center gap-2 mb-2 pb-1 border-b border-white/10">
+            <span className="text-cyan-300 text-[11px] font-bold tracking-wider">
+              Entry Gate
+            </span>
+          </div>
 
-            <div className="space-y-0">
-              {sections.map((sectionRows, sIdx) => (
-                <div key={sIdx}>
-                  {/* Section rows */}
-                  {sectionRows.map((row, rIdx) => (
-                    <div key={rIdx} className="flex gap-1.5 justify-center mb-1.5">
-                      {row.map((spot, cIdx) => (
-                        <SpotCell
-                          key={`${sIdx}-${rIdx}-${cIdx}`}
-                          type={spot}
-                          label={spot === 'assigned' ? assignedSpot : undefined}
-                        />
-                      ))}
-                    </div>
-                  ))}
-                  {/* Driving lane between sections */}
-                  {sIdx < sections.length - 1 && <ParkingLane />}
-                </div>
+          {/* Garage Layout: Left Bay (A01-A05) | Central Lane with Path | Right Bay (A06-A10) */}
+          <div className="grid grid-cols-7 gap-2 items-stretch py-1 relative">
+            
+            {/* Left Bay (3 cols) */}
+            <div className="col-span-3 flex flex-col justify-between gap-1">
+              {leftBaySpots.map((spot) => (
+                <SpotCell
+                  key={spot.code}
+                  code={spot.code}
+                  type={spot.type}
+                  isAssigned={spot.code === assignedSpot}
+                />
               ))}
             </div>
 
-            {/* Exit label */}
-            <div className="flex items-center gap-2 mt-3">
-              <div className="flex-1 h-px bg-white/20" />
-              <span className="text-white/40 text-[10px] uppercase tracking-widest">יציאה (Exit)</span>
-              <div className="flex-1 h-px bg-white/20" />
+            {/* Central Driving Lane with Dynamic Route Overlay (1 col) */}
+            <div className="col-span-1 relative flex flex-col items-center justify-between py-1 border-x border-dashed border-cyan-400/30 bg-indigo-950/40 rounded-lg overflow-hidden">
+              <span className="text-[8px] text-cyan-400/80 font-bold uppercase">נתיב</span>
+              
+              {/* Animated Route Flow Dots */}
+              <div className="flex flex-col items-center gap-2 py-1 z-10">
+                <div className="w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,1)] animate-ping" />
+                <div className="w-1.5 h-1.5 rounded-full bg-cyan-300/80" />
+                <div className="w-1.5 h-1.5 rounded-full bg-cyan-300/60" />
+                <span className="text-cyan-300 text-xs font-bold">↓</span>
+              </div>
+
+              {/* Turn Indicator pointing to the target bay */}
+              <div className="text-[9px] text-cyan-300 font-black animate-pulse">
+                {targetSpotConfig.bay === 'left' ? '← פנה' : 'פנה →'}
+              </div>
+            </div>
+
+            {/* Right Bay (3 cols) */}
+            <div className="col-span-3 flex flex-col justify-between gap-1">
+              {rightBaySpots.map((spot) => (
+                <SpotCell
+                  key={spot.code}
+                  code={spot.code}
+                  type={spot.type}
+                  isAssigned={spot.code === assignedSpot}
+                />
+              ))}
             </div>
           </div>
         </div>

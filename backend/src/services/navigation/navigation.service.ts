@@ -7,20 +7,47 @@ export interface NavigationStep {
 
 /**
  * Generates clear, turn-by-turn text navigation instructions that follow
- * garage one-way traffic rules without requiring an active GPS signal.
+ * garage one-way traffic rules from ENTRY to the assigned spot (A01-A10).
  */
 export function generateTurnByTurnDirections(
   assignedSpot: string,
   _waypoints: string[] = []
 ): NavigationStep[] {
-  const spot = (assignedSpot || 'B01').toUpperCase().trim();
-  const aisle = spot[0] || 'B';
-  const spotNum = parseInt(spot.slice(1), 10) || 1;
+  const spot = (assignedSpot || 'A01').toUpperCase().trim();
+  const spotNum = parseInt(spot.replace(/\D/g, ''), 10) || 1;
 
-  // Derive side of the aisle based on odd/even bay number
-  const side = spotNum % 2 === 1 ? 'left' : 'right';
+  // Spots A01 - A05 are in Bay 1 (accessible from Intersection 1)
+  // Spots A06 - A10 are in Bay 2 (accessible from Intersection 2)
+  // Or A01-A05 on Left side, A06-A10 on Right side
+  const isLeftBay = spotNum <= 5;
+  const baySide = isLeftBay ? 'left' : 'right';
 
-  if (aisle === 'A') {
+  if (spotNum <= 2) {
+    // A01, A02: Left bay right after Intersection 1 (Accessible spots)
+    return [
+      {
+        number: 1,
+        text: 'Drive straight 15m from the main entrance along the central lane.',
+        direction: 'straight',
+        distance: '15m',
+      },
+      {
+        number: 2,
+        text: 'Turn left at Intersection 1 into Bay A (Accessible Zone).',
+        direction: 'turn_left',
+        distance: '5m',
+      },
+      {
+        number: 3,
+        text: `Spot ${spot} is on your left in Bay A (illuminated cyan indicator).`,
+        direction: 'arrive',
+        distance: '2m',
+      },
+    ];
+  }
+
+  if (spotNum <= 5) {
+    // A03, A04, A05
     return [
       {
         number: 1,
@@ -30,61 +57,39 @@ export function generateTurnByTurnDirections(
       },
       {
         number: 2,
-        text: 'Turn left at Intersection 1 into Aisle A (follow one-way traffic flow).',
-        direction: 'turn_left',
-        distance: '15m',
+        text: `Turn ${baySide} at Intersection 1 towards bay ${spot}.`,
+        direction: isLeftBay ? 'turn_left' : 'turn_right',
+        distance: '8m',
       },
       {
         number: 3,
-        text: `Spot ${spot} is on your ${side}, bay ${spotNum} (look for the illuminated cyan indicator).`,
+        text: `Spot ${spot} is on your ${baySide} (illuminated cyan indicator).`,
         direction: 'arrive',
-        distance: '5m',
+        distance: '3m',
       },
     ];
   }
 
-  if (aisle === 'C') {
-    return [
-      {
-        number: 1,
-        text: 'Drive straight 35m past Intersection 1 towards Intersection 2.',
-        direction: 'straight',
-        distance: '35m',
-      },
-      {
-        number: 2,
-        text: 'Turn right at Intersection 2 into Aisle C (follow one-way traffic flow).',
-        direction: 'turn_right',
-        distance: '15m',
-      },
-      {
-        number: 3,
-        text: `Spot ${spot} is on your ${side}, bay ${spotNum} (look for the illuminated cyan indicator).`,
-        direction: 'arrive',
-        distance: '5m',
-      },
-    ];
-  }
-
-  // Default / Aisle B:
+  // A06 - A10: Past Intersection 1 down the central lane to Intersection 2
   return [
     {
       number: 1,
-      text: 'Drive straight 25m from the main entrance along the central lane.',
+      text: 'Drive straight 25m from the main entrance past Intersection 1.',
       direction: 'straight',
       distance: '25m',
     },
     {
       number: 2,
-      text: 'Keep right at Intersection 1, then take the first right into Aisle B (Column E).',
+      text: `Turn right at Intersection 2 into Bay B towards spot ${spot}.`,
       direction: 'turn_right',
-      distance: '15m',
+      distance: '10m',
     },
     {
       number: 3,
-      text: `Spot ${spot} is on your ${side}, bay ${spotNum} (look for the illuminated cyan indicator).`,
+      text: `Spot ${spot} is directly ahead on your right (illuminated cyan indicator).`,
       direction: 'arrive',
-      distance: '5m',
+      distance: '3m',
     },
   ];
 }
+
