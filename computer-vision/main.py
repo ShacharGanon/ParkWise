@@ -6,6 +6,7 @@ sys.path.append(os.path.join(os.path.dirname(__file__), "src"))
 
 from config_loader import SpotConfigLoader
 from spot_detector import ParkingSpotDetector
+from api_client import BackendSyncClient
 
 def main():
     print("=" * 70)
@@ -20,8 +21,10 @@ def main():
     print(f"Loaded {len(spots)} calibrated spots from: {loader.config_path}")
     print(f"Camera Source: {camera_source}")
 
-    # 2. Initialize Spot Detector
+    # 2. Initialize Spot Detector & Backend Sync Client (PW-4 AC 2)
     detector = ParkingSpotDetector(yolo_confidence=0.15)
+    sync_client = BackendSyncClient(base_url="http://localhost:5000")
+    last_sent_status = {}
 
     # 3. Open Camera Feed
     cap = cv2.VideoCapture(camera_source)
@@ -44,7 +47,7 @@ def main():
 
             display = frame.copy()
 
-            # 2. Draw parking spots (Red = Occupied, Green = Free)
+            # 2. Draw parking spots (Red = Occupied, Green = Free) & trigger DB updates
             occupied_count = 0
             for code, data in occupancy_map.items():
                 pts = data["pts"]
@@ -54,6 +57,13 @@ def main():
                     color = (0, 0, 240)    # Red (Occupied)
                 else:
                     color = (0, 230, 70)   # Green (Free)
+
+                # State transition detection (PW-4 Acceptance Criterion 2):
+                # When vehicle arrives or departs, trigger update to database
+                prev_occ = last_sent_status.get(code)
+                if prev_occ is None or prev_occ != is_occ:
+                    last_sent_status[code] = is_occ
+                    sync_client.update_spot(code, is_occ)
 
                 cv2.polylines(display, [pts], isClosed=True, color=color, thickness=2)
 
@@ -72,17 +82,30 @@ def main():
             free_count = len(occupancy_map) - occupied_count
 
             # Status header
-            cv2.rectangle(display, (0, 0), (display.shape[1], 45), (20, 20, 30), -1)
+            cv2.rectangle(display, (0, 0), (display.shape[1], 48), (20, 20, 30), -1)
             cv2.putText(
                 display,
                 f"ParkWise AI | FREE: {free_count}  |  OCCUPIED: {occupied_count}",
-                (15, 30),
+                (15, 32),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 0.7,
                 (0, 255, 255),
                 2,
                 cv2.LINE_AA,
             )
+
+            # DB Sync feedback indicator
+            if sync_client.last_sync_message:
+                cv2.putText(
+                    display,
+                    f"DB: {sync_client.last_sync_message}",
+                    (max(20, display.shape[1] - 420), 32),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.5,
+                    (0, 230, 100) if sync_client.is_connected else (0, 160, 255),
+                    1,
+                    cv2.LINE_AA,
+                )
 
             cv2.imshow(window_name, display)
 
@@ -92,11 +115,13 @@ def main():
             elif key == ord('r'):
                 loader.reload()
                 spots = loader.get_spots()
+                last_sent_status.clear()
                 print("Reloaded spots_config.json!")
 
     except KeyboardInterrupt:
         pass
     finally:
+        sync_client.stop()
         cap.release()
         cv2.destroyAllWindows()
 

@@ -20,6 +20,7 @@ class ParkingSpotDetector:
         except Exception as e:
             print(f"[Detector] Running in high-precision visual mode: {e}")
         self.yolo_confidence = yolo_confidence
+        self.history: Dict[str, List[bool]] = {}
 
     def detect_vehicles_yolo(self, frame: np.ndarray) -> List[Dict[str, Any]]:
         """Runs YOLO detection if available."""
@@ -98,30 +99,40 @@ class ParkingSpotDetector:
 
                     spot_crop = gray[sy:sy+sh, sx:sx+sw]
                     
-                    # Compute standard deviation (texture contrast) inside the spot
-                    _, std_dev = cv2.meanStdDev(spot_crop, mask=mask)
-                    variance = float(std_dev[0][0])
-                    
-                    # Compute mean brightness inside spot
-                    mean_val = float(cv2.mean(spot_crop, mask=mask)[0])
+                    # Erode mask slightly to ignore drawn slot boundary lines/pen marks
+                    kernel = np.ones((5, 5), np.uint8)
+                    eroded_mask = cv2.erode(mask, kernel, iterations=1)
+                    eval_mask = eroded_mask if cv2.countNonZero(eroded_mask) > 40 else mask
 
-                    # Compute edges
+                    # Compute standard deviation (texture contrast) inside the spot
+                    _, std_dev = cv2.meanStdDev(spot_crop, mask=eval_mask)
+                    variance = float(std_dev[0][0])
+
+                    # Compute edges inside the eroded interior
                     blurred = cv2.GaussianBlur(spot_crop, (3, 3), 0)
                     edges = cv2.Canny(blurred, 40, 120)
-                    masked_edges = cv2.bitwise_and(edges, edges, mask=mask)
+                    masked_edges = cv2.bitwise_and(edges, edges, mask=eval_mask)
                     edge_count = cv2.countNonZero(masked_edges)
-                    slot_pixel_count = max(1, cv2.countNonZero(mask))
+                    slot_pixel_count = max(1, cv2.countNonZero(eval_mask))
                     edge_density = (edge_count / slot_pixel_count) * 100.0
 
-                    # Based on real camera readings:
-                    # Empty spots: Variance <= 26.7, Edge Density <= 3.0%
-                    # Occupied spot (A01 with car): Variance = 35.48, Edge Density = 6.60%
-                    if variance >= 30.0 or edge_density >= 4.5:
+                    # A car creates distinct interior texture + edges
+                    # Empty paper has low variance (< 20) and negligible interior edges (< 4%)
+                    if (variance >= 25.0 and edge_density >= 6.0) or edge_density >= 14.0 or variance >= 32.0:
                         is_occupied = True
                         confidence = 0.95
 
+            # Temporal smoothing (Debounce): require consistent detection over frames
+            if code not in self.history:
+                self.history[code] = []
+            self.history[code].append(is_occupied)
+            if len(self.history[code]) > 6:
+                self.history[code].pop(0)
+
+            stable_occupied = sum(self.history[code]) >= (len(self.history[code]) // 2 + 1)
+
             occupancy[code] = {
-                "occupied": is_occupied,
+                "occupied": stable_occupied,
                 "pts": pts,
                 "confidence": confidence,
                 "spot_type": spot.get("spot_type", "REGULAR"),
