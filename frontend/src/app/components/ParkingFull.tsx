@@ -1,9 +1,13 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useLocation } from 'react-router';
 import { ParkingSquare, AlertCircle } from 'lucide-react';
 
 export default function ParkingFull() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const vehicleType = location.state?.vehicleType;
+  const customMessage = location.state?.message;
+
   const [isChecking, setIsChecking] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
@@ -14,17 +18,30 @@ export default function ParkingFull() {
       const response = await fetch('http://localhost:5000/api/spots/availability');
       if (response.ok) {
         const data = await response.json();
-        if (data.total_available > 0) {
+        // If specific vehicleType was requested, check that category
+        if (vehicleType && data.by_type) {
+          if (data.by_type[vehicleType] > 0) {
+            navigate('/find-spot');
+            return;
+          }
+        } else if (data.total_available > 0) {
           navigate('/find-spot');
           return;
         }
       }
-      setStatusMessage('Lot is still full. Please try again shortly.');
+      setStatusMessage('No spots free yet. Please try again shortly.');
     } catch {
       setStatusMessage('Unable to check capacity. Please try again.');
     } finally {
       setIsChecking(false);
     }
+  };
+
+  const getSubtitle = () => {
+    if (customMessage) return customMessage;
+    if (vehicleType === 'ELECTRIC') return 'No EV Charging spots currently free. Please try again later or choose another type.';
+    if (vehicleType === 'ACCESSIBLE') return 'No Accessible spots currently free. Please try again later or choose another type.';
+    return 'No parking spots available right now. Please try again later.';
   };
 
   return (
@@ -42,10 +59,11 @@ export default function ParkingFull() {
         </div>
 
         {/* Text */}
-        <h1 className="text-white text-3xl font-bold mb-3">Parking Lot Full</h1>
-        <p className="text-white/50 text-base mb-10">
-          No parking spots available right now.<br />
-          Please try again later.
+        <h1 className="text-white text-3xl font-bold mb-3">
+          {vehicleType ? `${vehicleType} Full` : 'Parking Lot Full'}
+        </h1>
+        <p className="text-white/70 text-sm mb-10 max-w-xs leading-relaxed">
+          {getSubtitle()}
         </p>
 
         {statusMessage && (
