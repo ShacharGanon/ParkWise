@@ -20,7 +20,7 @@ VALUES
     (1, 'A12', 'REGULAR', 'AVAILABLE', 2.3),
     (1, 'A13', 'REGULAR', 'AVAILABLE', 2.5),
     (1, 'A14', 'REGULAR', 'AVAILABLE', 2.7)
-ON CONFLICT (spot_code) DO NOTHING;
+ON CONFLICT (spot_code) DO UPDATE SET spot_type = EXCLUDED.spot_type;
 
 INSERT INTO users (full_name, email, password_hash, preferred_vehicle_type)
 VALUES ('ישראל ישראלי', 'test@parkwise.com', 'mock_hashed_password', 'REGULAR')

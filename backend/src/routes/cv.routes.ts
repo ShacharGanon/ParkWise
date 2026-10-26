@@ -80,14 +80,44 @@ cvRouter.post('/spot-status', async (req: Request, res: Response) => {
       );
     }
 
+    // Calculate updated aggregated availability across all spot categories (User Story 5)
+    const spotsByTypeResult = await query(
+      `SELECT spot_type, COUNT(*)::int as count
+       FROM parking_spots
+       WHERE status = 'AVAILABLE'
+       GROUP BY spot_type`
+    );
+
+    const availableResult = await query(
+      `SELECT COUNT(*)::int as total_available
+       FROM parking_spots
+       WHERE status = 'AVAILABLE'`
+    );
+
+    const totalAvailable = availableResult.rows[0]?.total_available ?? 0;
+    const byType: Record<string, number> = {
+      REGULAR: 0,
+      ELECTRIC: 0,
+      ACCESSIBLE: 0,
+    };
+    for (const row of spotsByTypeResult.rows) {
+      if (row.spot_type) {
+        byType[row.spot_type] = row.count;
+      }
+    }
+
     return res.status(200).json({
       success: true,
-      message: `Parking spot ${updatedSpot.spot_code} occupancy updated to ${updatedSpot.status}.`,
+      message: `Parking spot ${updatedSpot.spot_code} (${updatedSpot.spot_type}) occupancy updated to ${updatedSpot.status}.`,
       spot: {
         spot_code: updatedSpot.spot_code,
         status: updatedSpot.status,
         spot_type: updatedSpot.spot_type,
         updated_at: updatedSpot.updated_at,
+      },
+      availability: {
+        total_available: totalAvailable,
+        by_type: byType,
       },
     });
   } catch (error: any) {

@@ -49,8 +49,15 @@ class BackendSyncClient:
                 )
                 if response.status_code == 200:
                     self.is_connected = True
-                    self.last_sync_message = f"{spot_code} -> {status_str} (DB Updated)"
-                    print(f"[BackendSync] Success: {spot_code} marked {status_str} in database.")
+                    resp_data = response.json()
+                    spot_info = resp_data.get("spot", {})
+                    stype = spot_info.get("spot_type", "")
+                    avail = resp_data.get("availability", {}).get("by_type", {})
+                    self.last_sync_message = f"{spot_code} [{stype[:3]}] -> {status_str}"
+                    print(
+                        f"[BackendSync] Success: {spot_code} ({stype}) marked {status_str} in database. "
+                        f"Available: REG={avail.get('REGULAR', '?')}, EV={avail.get('ELECTRIC', '?')}, ACC={avail.get('ACCESSIBLE', '?')}"
+                    )
                 else:
                     self.is_connected = False
                     self.last_sync_message = f"{spot_code} Error: HTTP {response.status_code}"

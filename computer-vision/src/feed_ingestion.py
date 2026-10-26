@@ -110,15 +110,17 @@ class FeedIngestionPipeline:
 
             cv2.polylines(display_frame, [poly_pts], isClosed=True, color=color, thickness=2)
 
-            # Draw spot code label
+            # Draw spot code label with spot_type metadata badge (PW-5 AC 1)
             x, y, w, h = cv2.boundingRect(poly_pts)
-            label = f"{spot_code}"
+            stype = str(spot.get("spot_type", "REGULAR")).upper()
+            badge = "ACC" if stype == "ACCESSIBLE" else ("EV" if stype == "ELECTRIC" else "REG")
+            label = f"{spot_code} [{badge}]"
             cv2.putText(
                 display_frame,
                 label,
-                (x + 5, y + 20),
+                (x + 4, y + 20),
                 cv2.FONT_HERSHEY_SIMPLEX,
-                0.6,
+                0.55,
                 (255, 255, 255),
                 2,
                 cv2.LINE_AA,

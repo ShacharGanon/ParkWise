@@ -47,18 +47,31 @@ def main():
 
             display = frame.copy()
 
-            # 2. Draw parking spots (Red = Occupied, Green = Free) & trigger DB updates
+            # 2. User Story 5: Aggregated real-time count filtered by attribute type
+            type_counts = {
+                "REGULAR": {"free": 0, "total": 0},
+                "ELECTRIC": {"free": 0, "total": 0},
+                "ACCESSIBLE": {"free": 0, "total": 0},
+            }
             occupied_count = 0
+
             for code, data in occupancy_map.items():
                 pts = data["pts"]
                 is_occ = data["occupied"]
+                stype = data.get("spot_type", "REGULAR").upper()
+
+                if stype not in type_counts:
+                    type_counts[stype] = {"free": 0, "total": 0}
+
+                type_counts[stype]["total"] += 1
                 if is_occ:
                     occupied_count += 1
                     color = (0, 0, 240)    # Red (Occupied)
                 else:
+                    type_counts[stype]["free"] += 1
                     color = (0, 230, 70)   # Green (Free)
 
-                # State transition detection (PW-4 Acceptance Criterion 2):
+                # State transition detection (PW-4 AC 2 & PW-5 AC 3):
                 # When vehicle arrives or departs, trigger update to database
                 prev_occ = last_sent_status.get(code)
                 if prev_occ is None or prev_occ != is_occ:
@@ -67,30 +80,50 @@ def main():
 
                 cv2.polylines(display, [pts], isClosed=True, color=color, thickness=2)
 
-                # Draw spot code label
+                # PW-5 Acceptance Criterion 1: Predefined metadata mapping badge
+                badge = "ACC" if stype == "ACCESSIBLE" else ("EV" if stype == "ELECTRIC" else "REG")
+                label = f"{code} [{badge}]"
+
                 bx, by, bw, bh = cv2.boundingRect(pts)
                 cv2.putText(
                     display,
-                    f"{code}",
-                    (bx + 4, by + 18),
+                    label,
+                    (bx + 2, by + 18),
                     cv2.FONT_HERSHEY_SIMPLEX,
-                    0.55,
+                    0.45,
                     color,
                     2,
                 )
 
             free_count = len(occupancy_map) - occupied_count
 
-            # Status header
-            cv2.rectangle(display, (0, 0), (display.shape[1], 48), (20, 20, 30), -1)
+            # PW-5 Acceptance Criterion 2: Aggregated real-time banner display
+            cv2.rectangle(display, (0, 0), (display.shape[1], 62), (20, 20, 30), -1)
             cv2.putText(
                 display,
-                f"ParkWise AI | FREE: {free_count}  |  OCCUPIED: {occupied_count}",
-                (15, 32),
+                f"ParkWise AI | FREE: {free_count}/{len(occupancy_map)}  |  OCCUPIED: {occupied_count}",
+                (15, 24),
                 cv2.FONT_HERSHEY_SIMPLEX,
-                0.7,
+                0.65,
                 (0, 255, 255),
                 2,
+                cv2.LINE_AA,
+            )
+
+            # Row 2: Category breakdown (Regular, Electric, Accessible)
+            reg_text = f"REGULAR: {type_counts['REGULAR']['free']}/{type_counts['REGULAR']['total']}"
+            ev_text = f"EV: {type_counts['ELECTRIC']['free']}/{type_counts['ELECTRIC']['total']}"
+            acc_text = f"ACCESSIBLE: {type_counts['ACCESSIBLE']['free']}/{type_counts['ACCESSIBLE']['total']}"
+            breakdown_str = f"{reg_text}   |   {ev_text}   |   {acc_text}"
+
+            cv2.putText(
+                display,
+                breakdown_str,
+                (15, 52),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.55,
+                (180, 240, 255),
+                1,
                 cv2.LINE_AA,
             )
 
@@ -99,9 +132,9 @@ def main():
                 cv2.putText(
                     display,
                     f"DB: {sync_client.last_sync_message}",
-                    (max(20, display.shape[1] - 420), 32),
+                    (max(20, display.shape[1] - 440), 24),
                     cv2.FONT_HERSHEY_SIMPLEX,
-                    0.5,
+                    0.48,
                     (0, 230, 100) if sync_client.is_connected else (0, 160, 255),
                     1,
                     cv2.LINE_AA,
