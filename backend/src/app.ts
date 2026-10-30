@@ -3,7 +3,8 @@ import cors from 'cors';
 import { checkDbHealth } from './database/index.js';
 import { getRecentExpirationAudits, expireOverdueReservations } from './services/expiration/index.js';
 import { authRouter, driverRouter } from './routes/auth.routes.js';
-import { bookingRouter, navigationRouter } from './routes/booking.routes.js';
+import { bookingRouter } from './routes/booking.routes.js';
+import { navigationRouter } from './routes/navigation.routes.js';
 import { cvRouter } from './routes/cv.routes.js';
 import { errorHandler } from './middleware/error.middleware.js';
 
@@ -11,6 +12,15 @@ export const app = express();
 
 app.use(cors());
 app.use(express.json());
+
+// Request logging for diagnostics
+app.use((req, res, next) => {
+  const start = Date.now();
+  res.on('finish', () => {
+    console.log(`[HTTP] ${req.method} ${req.originalUrl || req.url} -> ${res.statusCode} (${Date.now() - start}ms)`);
+  });
+  next();
+});
 
 // Base Route
 app.get("/", (_req: Request, res: Response) => {

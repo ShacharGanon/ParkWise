@@ -4,6 +4,82 @@ import { query } from '../database/index.js';
 export const cvRouter = Router();
 
 /**
+ * Bulk sync calibrated spots configuration from Computer Vision calibration tool
+ * POST /api/cv/sync-spots
+ */
+cvRouter.post('/sync-spots', async (req: Request, res: Response) => {
+  try {
+    const { spots } = req.body;
+    if (!Array.isArray(spots) || spots.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Validation failed: "spots" array is required and must not be empty.',
+      });
+    }
+
+    const updated = [];
+    const activeCodes: string[] = [];
+
+    for (const spot of spots) {
+      const code = String(spot.spot_code || '').toUpperCase().trim();
+      const type = String(spot.spot_type || 'REGULAR').toUpperCase().trim();
+      const distanceWeight = typeof spot.distance_weight === 'number' ? spot.distance_weight : 10.0;
+
+      if (!code) continue;
+      activeCodes.push(code);
+
+      // Upsert into parking_spots table
+      const upsertResult = await query(
+        `INSERT INTO parking_spots (floor_id, spot_code, spot_type, status, distance_weight, updated_at)
+         VALUES (1, $1, $2, 'AVAILABLE', $3, NOW())
+         ON CONFLICT (spot_code) DO UPDATE
+         SET spot_type = EXCLUDED.spot_type,
+             distance_weight = EXCLUDED.distance_weight,
+             updated_at = NOW()
+         RETURNING id, spot_code, spot_type, status, distance_weight`,
+        [code, type, distanceWeight]
+      );
+
+      if (upsertResult.rows[0]) {
+        updated.push(upsertResult.rows[0]);
+      }
+    }
+
+    // Clean up old spots that are no longer part of the new calibration layout!
+    if (activeCodes.length > 0) {
+      // First clear or delete active reservations for spots being removed
+      await query(
+        `UPDATE reservations
+         SET status = 'CANCELLED'
+         WHERE spot_id IN (
+           SELECT id FROM parking_spots WHERE spot_code != ALL($1::varchar[])
+         ) AND status = 'ACTIVE'`,
+        [activeCodes]
+      );
+
+      await query(
+        `DELETE FROM parking_spots
+         WHERE spot_code != ALL($1::varchar[])`,
+        [activeCodes]
+      );
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: `Successfully synchronized ${updated.length} spots.`,
+      spots: updated,
+    });
+  } catch (error: any) {
+    console.error('[CV Sync-Spots Error]:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to synchronize calibrated spots',
+      error: error?.message,
+    });
+  }
+});
+
+/**
  * Update parking spot occupancy from Computer Vision detection events
  * POST /api/cv/spot-status
  * 
@@ -58,6 +134,27 @@ cvRouter.post('/spot-status', async (req: Request, res: Response) => {
     }
 
     const currentSpot = spotCheck.rows[0];
+
+    // Protection for RESERVED spots (4-minute arrival hold):
+    // When a driver reserves a spot, the camera will see an empty spot until they physically arrive.
+    // We must NOT overwrite a RESERVED spot back to AVAILABLE while the 4-minute hold is still active.
+    if (currentSpot.status === 'RESERVED' && targetStatus === 'AVAILABLE') {
+      const activeRes = await query(
+        `SELECT id, expires_at FROM reservations
+         WHERE spot_id = $1 AND status = 'ACTIVE' AND expires_at > NOW()
+         ORDER BY id DESC LIMIT 1`,
+        [currentSpot.id]
+      );
+
+      if (activeRes.rows.length > 0) {
+        // Driver is still within their 4-minute reservation window
+        return res.status(200).json({
+          success: true,
+          message: `Spot ${currentSpot.spot_code} has an active 4-minute reservation hold. Preserving RESERVED state.`,
+          spot: currentSpot,
+        });
+      }
+    }
 
     // Update spot occupancy
     const updateResult = await query(

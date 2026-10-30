@@ -67,16 +67,18 @@ export default function FindSpot() {
 
   const fetchAvailability = async () => {
     try {
-      const response = await fetch('http://localhost:5000/api/spots/availability');
+      const response = await fetch(`http://localhost:5000/api/spots/availability?_t=${Date.now()}`, {
+        cache: 'no-store',
+        headers: {
+          'Cache-Control': 'no-cache, no-store, must-revalidate',
+          'Pragma': 'no-cache',
+        },
+      });
       if (!response.ok) {
         throw new Error(`Server returned status ${response.status}`);
       }
       const data = await response.json();
       setAvailability(data);
-      if (data.total_available === 0) {
-        navigate('/parking-full');
-        return;
-      }
       setIsServerConnected(true);
     } catch (error) {
       console.warn('[FindSpot] Failed to fetch live spot availability from server:', error);
@@ -88,16 +90,73 @@ export default function FindSpot() {
 
   useEffect(() => {
     fetchAvailability();
-    const interval = setInterval(fetchAvailability, 10000);
-    return () => clearInterval(interval);
+
+    // Fast polling (every 1.5s) so spot count updates live without requiring manual page refresh
+    const interval = setInterval(fetchAvailability, 1500);
+
+    // Instant update whenever the tab regains focus or visibility
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        fetchAvailability();
+      }
+    };
+    window.addEventListener('focus', fetchAvailability);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', fetchAvailability);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, []);
 
   /**
-   * Acceptance Criterion 1: When reservation API indicates the lot is full,
-   * the app automatically transitions to the dedicated "Parking Lot Full" view.
+   * Acceptance Criterion 1 & Allocation Rules:
+   * 1. Regular vehicle: ONLY parks in regular spots. If regular spots are 0, navigate to ParkingFull.
+   * 2. Electric vehicle: prefers EV spots. If 0 EV spots, falls back to regular. If both 0, ParkingFull.
+   * 3. Accessible vehicle: prefers accessible. If 0 accessible, falls back to regular. If both 0, ParkingFull.
    */
   const handleFindSpot = async () => {
     setIsSearching(true);
+
+    const regularCount = availability?.by_type?.REGULAR ?? 0;
+    const electricCount = availability?.by_type?.ELECTRIC ?? 0;
+    const accessibleCount = availability?.by_type?.ACCESSIBLE ?? 0;
+
+    // Fast client-side gate when live server data is present
+    if (availability) {
+      if (selectedType === 'REGULAR' && regularCount === 0) {
+        setIsSearching(false);
+        navigate('/parking-full', {
+          state: {
+            message: 'All regular parking spots are occupied. Accessible and EV spots are reserved for authorized vehicles.',
+            vehicleType: selectedType,
+          },
+        });
+        return;
+      }
+      if (selectedType === 'ELECTRIC' && electricCount === 0 && regularCount === 0) {
+        setIsSearching(false);
+        navigate('/parking-full', {
+          state: {
+            message: 'No electric charging spots or regular spots available.',
+            vehicleType: selectedType,
+          },
+        });
+        return;
+      }
+      if (selectedType === 'ACCESSIBLE' && accessibleCount === 0 && regularCount === 0) {
+        setIsSearching(false);
+        navigate('/parking-full', {
+          state: {
+            message: 'No accessible spots or regular spots available.',
+            vehicleType: selectedType,
+          },
+        });
+        return;
+      }
+    }
+
     try {
       const response = await fetch('http://localhost:5000/api/booking/reserve', {
         method: 'POST',
@@ -114,7 +173,7 @@ export default function FindSpot() {
       if (data.status === 'full' || !data.assigned_spot) {
         navigate('/parking-full', {
           state: {
-            message: data.message || 'החניון מלא כרגע. אין מקומות פנויים.',
+            message: data.message || 'Parking lot is full. No suitable spots available.',
             vehicleType: selectedType,
           },
         });
@@ -122,21 +181,46 @@ export default function FindSpot() {
         navigate('/spot-assigned', {
           state: {
             allocation: data,
+            spots: availability?.spots,
             vehicleType: selectedType,
+            isFallback: data.is_fallback,
+            fallbackNotice: data.fallback_notice,
           },
         });
       }
     } catch (err) {
       console.warn('[FindSpot] Booking API call error, evaluating fallback capacity:', err);
-      // If server reported 0 spots or unreachable while empty, go to parking-full
-      if (availability && availability.total_available === 0) {
+
+      let isFullForType = false;
+      if (selectedType === 'REGULAR' && regularCount === 0) isFullForType = true;
+      if (selectedType === 'ELECTRIC' && electricCount === 0 && regularCount === 0) isFullForType = true;
+      if (selectedType === 'ACCESSIBLE' && accessibleCount === 0 && regularCount === 0) isFullForType = true;
+
+      if (isFullForType || (availability && availability.total_available === 0)) {
         navigate('/parking-full', {
-          state: { vehicleType: selectedType },
+          state: {
+            message: `No suitable spots available for ${selectedType.toLowerCase()} vehicle.`,
+            vehicleType: selectedType,
+          },
         });
       } else {
-        // Fallback for UI demonstration
+        // Safe demo fallback strictly obeying vehicle type constraints
+        const fallbackSpot =
+          selectedType === 'ACCESSIBLE' && accessibleCount > 0
+            ? 'A01'
+            : selectedType === 'ELECTRIC' && electricCount > 0
+            ? 'A03'
+            : 'A05'; // A05 is regular spot, never assign A01/A02 to regular car!
+
         navigate('/spot-assigned', {
-          state: { vehicleType: selectedType },
+          state: {
+            assignedSpot: fallbackSpot,
+            vehicleType: selectedType,
+            isFallback: selectedType !== 'REGULAR' && ((selectedType === 'ELECTRIC' && electricCount === 0) || (selectedType === 'ACCESSIBLE' && accessibleCount === 0)),
+            fallbackNotice: selectedType === 'ELECTRIC'
+              ? 'No EV charging spots available. An optimal regular spot was assigned.'
+              : 'No accessible spots available. An optimal regular spot was assigned.',
+          },
         });
       }
     } finally {
@@ -163,15 +247,6 @@ export default function FindSpot() {
             </button>
             <h1 className="text-white text-xl font-semibold">Find a Spot</h1>
           </div>
-
-          <button
-            onClick={fetchAvailability}
-            title="Refresh availability"
-            className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 backdrop-blur text-xs font-medium text-white/80 hover:bg-white/20 transition-colors"
-          >
-            <RefreshCw className={`w-3 h-3 ${isLoading ? 'animate-spin' : ''}`} />
-            <span>{isServerConnected ? 'Live' : 'Offline'}</span>
-          </button>
         </div>
 
         {/* Live Available Spots Circle */}
@@ -232,6 +307,46 @@ export default function FindSpot() {
               );
             })}
           </div>
+
+          {/* Dynamic Availability Guidance for Selected Type */}
+          {availability?.by_type && (
+            <div className="mt-3">
+              {selectedType === 'REGULAR' && availability.by_type.REGULAR === 0 && (
+                <div className="px-3.5 py-2.5 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs flex items-center gap-2">
+                  <span>⚠️</span>
+                  <span>All regular spots occupied. Accessible & EV charging spots are reserved for authorized vehicles.</span>
+                </div>
+              )}
+
+              {selectedType === 'ELECTRIC' && availability.by_type.ELECTRIC === 0 && availability.by_type.REGULAR > 0 && (
+                <div className="px-3.5 py-2.5 rounded-xl bg-purple-500/20 border border-purple-400/30 text-purple-200 text-xs flex items-center gap-2">
+                  <span>⚡</span>
+                  <span>No EV charging spots free. Only regular spots available — a regular spot will be allocated.</span>
+                </div>
+              )}
+
+              {selectedType === 'ELECTRIC' && availability.by_type.ELECTRIC === 0 && availability.by_type.REGULAR === 0 && (
+                <div className="px-3.5 py-2.5 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs flex items-center gap-2">
+                  <span>⚠️</span>
+                  <span>No electric or regular spots available. Parking lot is full for EV drivers.</span>
+                </div>
+              )}
+
+              {selectedType === 'ACCESSIBLE' && availability.by_type.ACCESSIBLE === 0 && availability.by_type.REGULAR > 0 && (
+                <div className="px-3.5 py-2.5 rounded-xl bg-blue-500/20 border border-blue-400/30 text-blue-200 text-xs flex items-center gap-2">
+                  <span>♿</span>
+                  <span>No accessible spots free. Only regular spots available — a regular spot will be allocated.</span>
+                </div>
+              )}
+
+              {selectedType === 'ACCESSIBLE' && availability.by_type.ACCESSIBLE === 0 && availability.by_type.REGULAR === 0 && (
+                <div className="px-3.5 py-2.5 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs flex items-center gap-2">
+                  <span>⚠️</span>
+                  <span>No accessible or regular spots available. Parking lot is full for accessible vehicles.</span>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Find My Spot Button */}

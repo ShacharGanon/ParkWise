@@ -1,27 +1,47 @@
 import { Graph } from './graph.js';
+import { ParkingSpot } from './types.js';
 
-export function createFloor1Graph(): Graph {
+export function createFloor1Graph(customSpots?: ParkingSpot[]): Graph {
   const graph = new Graph();
 
   // Driving route from ENTRY to Intersection 1 (Main Entrance Lane)
   graph.addEdge("ENTRY", "INTERSECTION_1", 5.0);
 
-  // Left Bay (Aisle A - Accessible, EV & Regular)
-  graph.addEdge("INTERSECTION_1", "A01", 2.0); // 7.0m (Accessible)
-  graph.addEdge("INTERSECTION_1", "A02", 4.0); // 9.0m (Accessible)
-  graph.addEdge("INTERSECTION_1", "A06", 2.5); // 7.5m (Regular)
-  graph.addEdge("INTERSECTION_1", "A07", 4.5); // 9.5m (Regular)
+  // If custom spots (from DB or calibration) are provided, build graph dynamically!
+  if (customSpots && customSpots.length > 0) {
+    for (const spot of customSpots) {
+      const code = (spot.spot_code || spot.code || spot.nodeName || '').toUpperCase().trim();
+      if (!code) continue;
+      const weight = typeof spot.distance_weight === 'number' 
+        ? Math.max(1.0, spot.distance_weight - 5.0) 
+        : 3.0;
+      graph.addEdge("INTERSECTION_1", code, weight);
+    }
+    return graph;
+  }
 
-  // Continuation of Main Lane to Intersection 2
+  // Row 0 (Closest to entrance - 7.0m total)
+  graph.addEdge("INTERSECTION_1", "A01", 2.0); // 7.0m (Accessible, Row 0)
+  graph.addEdge("INTERSECTION_1", "A06", 2.0); // 7.0m (Regular, Row 0)
+
+  // Row 1 (9.0m total)
+  graph.addEdge("INTERSECTION_1", "A02", 4.0); // 9.0m (Accessible, Row 1)
+  graph.addEdge("INTERSECTION_1", "A07", 4.0); // 9.0m (Regular, Row 1)
+
+  // Continuation of Main Lane to Intersection 2 (8.0m total from ENTRY)
   graph.addEdge("INTERSECTION_1", "INTERSECTION_2", 3.0);
 
-  // Right Bay (Aisle B - EV & Regular)
-  graph.addEdge("INTERSECTION_2", "A03", 2.0); // 10.0m (Electric)
-  graph.addEdge("INTERSECTION_2", "A04", 1.5); // 9.5m (Electric)
-  graph.addEdge("INTERSECTION_2", "A05", 3.0); // 11.0m (Regular)
-  graph.addEdge("INTERSECTION_2", "A08", 2.5); // 10.5m (Regular)
-  graph.addEdge("INTERSECTION_2", "A09", 3.5); // 11.5m (Regular)
-  graph.addEdge("INTERSECTION_2", "A10", 4.5); // 12.5m (Regular)
+  // Row 2 (10.0m total)
+  graph.addEdge("INTERSECTION_2", "A03", 2.0); // 10.0m (Electric, Row 2)
+  graph.addEdge("INTERSECTION_2", "A08", 2.0); // 10.0m (Regular, Row 2)
+
+  // Row 3 (11.0m total)
+  graph.addEdge("INTERSECTION_2", "A04", 3.0); // 11.0m (Electric, Row 3)
+  graph.addEdge("INTERSECTION_2", "A09", 3.0); // 11.0m (Regular, Row 3)
+
+  // Row 4 (Farthest from entrance - 12.0m / 12.1m total)
+  graph.addEdge("INTERSECTION_2", "A05", 4.0); // 12.0m (Regular, Row 4)
+  graph.addEdge("INTERSECTION_2", "A10", 4.1); // 12.1m (Regular, Row 4)
 
   return graph;
 }
