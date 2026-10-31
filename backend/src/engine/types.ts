@@ -19,6 +19,8 @@ export interface RouteResult {
   allocatedSpot?: ParkingSpot;
   distance?: number;
   routeWaypoints?: string[];
+  isFallback?: boolean;
+  fallbackNotice?: string;
 }
 
 export interface ShortestPathResult {

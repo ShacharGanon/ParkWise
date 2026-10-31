@@ -71,11 +71,13 @@ def main():
                     type_counts[stype]["free"] += 1
                     color = (0, 230, 70)   # Green (Free)
 
-                # State transition detection (PW-4 AC 2 & PW-5 AC 3):
+                # State transition detection
                 # When vehicle arrives or departs, trigger update to database
                 prev_occ = last_sent_status.get(code)
                 if prev_occ is None or prev_occ != is_occ:
+                    # Update backend with new occupancy status
                     last_sent_status[code] = is_occ
+                    # Real-time occupancy update to backend
                     sync_client.update_spot(code, is_occ)
 
                 cv2.polylines(display, [pts], isClosed=True, color=color, thickness=2)
