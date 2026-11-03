@@ -233,5 +233,96 @@ describe('Routing Cache & Performance', () => {
     graph.clearCache();
     expect(graph.routingCache.size).toBe(0);
   });
+
+  describe('Vehicle Type Allocation & Fallback Rules', () => {
+    const mixedSpots: ParkingSpot[] = [
+      { spot_code: 'A01', spot_type: 'ACCESSIBLE', status: 'AVAILABLE' },
+      { spot_code: 'A02', spot_type: 'ACCESSIBLE', status: 'AVAILABLE' },
+      { spot_code: 'A03', spot_type: 'ELECTRIC', status: 'AVAILABLE' },
+      { spot_code: 'A04', spot_type: 'ELECTRIC', status: 'AVAILABLE' },
+      { spot_code: 'A05', spot_type: 'REGULAR', status: 'AVAILABLE' },
+    ];
+
+    it('Rule 1: Regular vehicle ONLY gets regular spot and NEVER accessible or electric', () => {
+      const graph = createFloor1Graph();
+      // When regular spots exist
+      const res = allocateOptimalSpot(graph, 'ENTRY', mixedSpots, 'REGULAR');
+      expect(res.success).toBe(true);
+      expect(res.allocatedSpot?.spot_code).toBe('A05');
+      expect(res.allocatedSpot?.spot_type).toBe('REGULAR');
+
+      // When regular spots are full, never assign accessible or electric
+      const noRegularSpots: ParkingSpot[] = [
+        { spot_code: 'A01', spot_type: 'ACCESSIBLE', status: 'AVAILABLE' },
+        { spot_code: 'A03', spot_type: 'ELECTRIC', status: 'AVAILABLE' },
+        { spot_code: 'A05', spot_type: 'REGULAR', status: 'OCCUPIED' },
+      ];
+      const resFull = allocateOptimalSpot(graph, 'ENTRY', noRegularSpots, 'REGULAR');
+      expect(resFull.success).toBe(false);
+      expect(resFull.allocatedSpot).toBeUndefined();
+    });
+
+    it('Rule 2: Electric vehicle prefers electric, falls back to regular, NEVER accessible', () => {
+      const graph = createFloor1Graph();
+      // Electric spot available
+      const resElectric = allocateOptimalSpot(graph, 'ENTRY', mixedSpots, 'ELECTRIC');
+      expect(resElectric.success).toBe(true);
+      expect(resElectric.allocatedSpot?.spot_type).toBe('ELECTRIC');
+      expect(resElectric.isFallback).toBeFalsy();
+
+      // Electric full, regular available -> gets regular spot with fallback flag
+      const electricFullSpots: ParkingSpot[] = [
+        { spot_code: 'A01', spot_type: 'ACCESSIBLE', status: 'AVAILABLE' },
+        { spot_code: 'A03', spot_type: 'ELECTRIC', status: 'OCCUPIED' },
+        { spot_code: 'A04', spot_type: 'ELECTRIC', status: 'OCCUPIED' },
+        { spot_code: 'A05', spot_type: 'REGULAR', status: 'AVAILABLE' },
+      ];
+      const resFallback = allocateOptimalSpot(graph, 'ENTRY', electricFullSpots, 'ELECTRIC');
+      expect(resFallback.success).toBe(true);
+      expect(resFallback.allocatedSpot?.spot_code).toBe('A05');
+      expect(resFallback.isFallback).toBe(true);
+      expect(resFallback.fallbackNotice).toContain('EV charging');
+
+      // Both electric and regular full, accessible available -> fails (never assign accessible to EV)
+      const onlyAccessibleSpots: ParkingSpot[] = [
+        { spot_code: 'A01', spot_type: 'ACCESSIBLE', status: 'AVAILABLE' },
+        { spot_code: 'A03', spot_type: 'ELECTRIC', status: 'OCCUPIED' },
+        { spot_code: 'A05', spot_type: 'REGULAR', status: 'OCCUPIED' },
+      ];
+      const resBlocked = allocateOptimalSpot(graph, 'ENTRY', onlyAccessibleSpots, 'ELECTRIC');
+      expect(resBlocked.success).toBe(false);
+    });
+
+    it('Rule 3: Accessible vehicle prefers accessible, falls back to regular, NEVER electric', () => {
+      const graph = createFloor1Graph();
+      // Accessible spot available
+      const resAccessible = allocateOptimalSpot(graph, 'ENTRY', mixedSpots, 'ACCESSIBLE');
+      expect(resAccessible.success).toBe(true);
+      expect(resAccessible.allocatedSpot?.spot_type).toBe('ACCESSIBLE');
+      expect(resAccessible.isFallback).toBeFalsy();
+
+      // Accessible full, regular available -> gets regular spot with fallback flag
+      const accessibleFullSpots: ParkingSpot[] = [
+        { spot_code: 'A01', spot_type: 'ACCESSIBLE', status: 'OCCUPIED' },
+        { spot_code: 'A02', spot_type: 'ACCESSIBLE', status: 'OCCUPIED' },
+        { spot_code: 'A03', spot_type: 'ELECTRIC', status: 'AVAILABLE' },
+        { spot_code: 'A05', spot_type: 'REGULAR', status: 'AVAILABLE' },
+      ];
+      const resFallback = allocateOptimalSpot(graph, 'ENTRY', accessibleFullSpots, 'ACCESSIBLE');
+      expect(resFallback.success).toBe(true);
+      expect(resFallback.allocatedSpot?.spot_code).toBe('A05');
+      expect(resFallback.isFallback).toBe(true);
+      expect(resFallback.fallbackNotice).toContain('accessible');
+
+      // Both accessible and regular full, electric available -> fails (never assign electric to accessible car)
+      const onlyElectricSpots: ParkingSpot[] = [
+        { spot_code: 'A01', spot_type: 'ACCESSIBLE', status: 'OCCUPIED' },
+        { spot_code: 'A03', spot_type: 'ELECTRIC', status: 'AVAILABLE' },
+        { spot_code: 'A05', spot_type: 'REGULAR', status: 'OCCUPIED' },
+      ];
+      const resBlocked = allocateOptimalSpot(graph, 'ENTRY', onlyElectricSpots, 'ACCESSIBLE');
+      expect(resBlocked.success).toBe(false);
+    });
+  });
 });
 

@@ -13,6 +13,10 @@ export const bookingRouter = Router();
  */
 bookingRouter.get('/availability', async (_req: Request, res: Response) => {
   try {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+
     const availableResult = await query(
       `SELECT COUNT(*)::int as total_available
        FROM parking_spots
@@ -40,10 +44,18 @@ bookingRouter.get('/availability', async (_req: Request, res: Response) => {
       }
     }
 
+    // Also fetch the full list of spots for dynamic map rendering
+    const allSpotsResult = await query(
+      `SELECT id, spot_code, spot_type, status, distance_weight
+       FROM parking_spots
+       ORDER BY spot_code ASC`
+    );
+
     return res.status(200).json({
       success: true,
       total_available: totalAvailable,
       by_type: byType,
+      spots: allSpotsResult.rows,
     });
   } catch (error: any) {
     console.error('[Availability Error]:', error);
@@ -83,7 +95,7 @@ bookingRouter.post('/reserve', async (req: Request, res: Response) => {
     }
 
     // Build the parking lot routing graph and run the allocation algorithm from engine
-    const graph = createFloor1Graph();
+    const graph = createFloor1Graph(availableSpots);
     const routeResult = allocateOptimalSpot(
       graph,
       'ENTRY',
@@ -136,10 +148,10 @@ bookingRouter.post('/reserve', async (req: Request, res: Response) => {
         }
       }
 
-      // Create 15-minute active reservation hold
+      // Create 4-minute active reservation hold
       const reservationRes = await client.query(
         `INSERT INTO reservations (user_id, spot_id, status, assigned_at, expires_at)
-         VALUES ($1, $2, 'ACTIVE', NOW(), NOW() + INTERVAL '15 minutes')
+         VALUES ($1, $2, 'ACTIVE', NOW(), NOW() + INTERVAL '4 minutes')
          RETURNING id, status, expires_at`,
         [validUserId, spotId]
       );
@@ -162,11 +174,14 @@ bookingRouter.post('/reserve', async (req: Request, res: Response) => {
     return res.status(200).json({
       status: 'allocated',
       assigned_spot: spotCode,
+      spot_type: selectedSpot.spot_type || selectedSpot.type,
       reservation_id: reservationData.reservation.id,
       expires_at: reservationData.reservation.expires_at,
       distance: routeResult.distance,
       steps: routeResult.routeWaypoints || ['ENTRY', spotCode],
       route: routeResult,
+      is_fallback: routeResult.isFallback || false,
+      fallback_notice: routeResult.fallbackNotice,
     });
   } catch (error: any) {
     console.error('[Booking Reserve Error]:', error);
@@ -179,46 +194,177 @@ bookingRouter.post('/reserve', async (req: Request, res: Response) => {
 });
 
 /**
- * Step-by-step navigation instructions
- * GET /api/navigation/route (Matches User Story 4 test)
+ * Cancel reservation and release spot back to AVAILABLE
+ * POST /api/booking/cancel
  */
-import { generateTurnByTurnDirections } from '../services/navigation/navigation.service.js';
+bookingRouter.post('/cancel', async (req: Request, res: Response) => {
+  try {
+    const { reservation_id, spot_code } = req.body;
 
-export const navigationRouter = Router();
+    if (!reservation_id && !spot_code) {
+      return res.status(400).json({
+        success: false,
+        message: 'Either reservation_id or spot_code must be provided',
+      });
+    }
 
-navigationRouter.get('/route', (req: Request, res: Response) => {
-  const userId = req.query.user_id as string;
-  const assignedSpot = req.query.assigned_spot as string;
+    const released = await withTransaction(async (client) => {
+      let spotId: number | null = null;
 
-  if (!assignedSpot) {
-    return res.status(400).json({
+      if (reservation_id) {
+        const resCheck = await client.query(
+          `UPDATE reservations
+           SET status = 'EXPIRED'
+           WHERE id = $1 AND status = 'ACTIVE'
+           RETURNING spot_id`,
+          [reservation_id]
+        );
+        if (resCheck.rows.length > 0) {
+          spotId = resCheck.rows[0].spot_id;
+        }
+      }
+
+      if (spot_code) {
+        const spotCheck = await client.query(
+          `SELECT id FROM parking_spots WHERE spot_code = $1`,
+          [String(spot_code).toUpperCase().trim()]
+        );
+        if (spotCheck.rows.length > 0) {
+          spotId = spotCheck.rows[0].id;
+        }
+      }
+
+      if (spotId) {
+        // Release spot back to AVAILABLE
+        await client.query(
+          `UPDATE parking_spots
+           SET status = 'AVAILABLE', updated_at = NOW()
+           WHERE id = $1`,
+          [spotId]
+        );
+
+        // Expire any lingering active reservation for this spot
+        await client.query(
+          `UPDATE reservations
+           SET status = 'EXPIRED'
+           WHERE spot_id = $1 AND status = 'ACTIVE'`,
+          [spotId]
+        );
+
+        return true;
+      }
+
+      return false;
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Reservation cancelled and parking spot released back to available.',
+      released,
+    });
+  } catch (error: any) {
+    console.error('[Booking Cancel Error]:', error);
+    return res.status(500).json({
       success: false,
-      message: 'assigned_spot query parameter is required',
+      message: 'Failed to cancel reservation',
+      error: error?.message,
     });
   }
-
-  const graph = createFloor1Graph();
-
-  // If assignedSpot is not yet in graph, add a default edge to ensure steps are generated
-  if (!graph.hasNode(assignedSpot)) {
-    graph.addEdge('INTERSECTION_1', assignedSpot, 3.0);
-  }
-
-  const shortestPaths = findShortestPaths(graph, 'ENTRY');
-  const routeWaypoints = reconstructPath(shortestPaths.previous, assignedSpot, 'ENTRY');
-
-  const waypoints = routeWaypoints.length > 0
-    ? routeWaypoints
-    : ['ENTRY', 'INTERSECTION_1', assignedSpot];
-
-  const steps = generateTurnByTurnDirections(assignedSpot, waypoints);
-
-  return res.status(200).json({
-    status: 200,
-    user_id: userId,
-    assigned_spot: assignedSpot,
-    waypoints,
-    steps,
-  });
 });
+
+/**
+ * Report an issue with an assigned parking spot (e.g. blocked, occupied, damaged)
+ * POST /api/booking/report-issue
+ * Changes spot status to 'ISSUE', logs the incident, and records it in spot_issues table
+ */
+bookingRouter.post('/report-issue', async (req: Request, res: Response) => {
+  try {
+    const { spot_code, user_id, reservation_id, reason } = req.body;
+
+    if (!spot_code) {
+      return res.status(400).json({
+        success: false,
+        message: 'spot_code is required',
+      });
+    }
+
+    const cleanSpotCode = String(spot_code).toUpperCase().trim();
+    console.warn(`🚨 [PARKING MANAGEMENT ALERT] Issue reported by driver for spot ${cleanSpotCode}! Reason: ${reason || 'Spot Blocked/Occupied'}`);
+
+    const result = await withTransaction(async (client) => {
+      // Find spot
+      const spotRes = await client.query(
+        'SELECT id, spot_code, spot_type FROM parking_spots WHERE spot_code = $1',
+        [cleanSpotCode]
+      );
+
+      if (spotRes.rows.length === 0) {
+        return null;
+      }
+
+      const spotId = spotRes.rows[0].id;
+
+      // Update spot status to ISSUE
+      await client.query(
+        `UPDATE parking_spots
+         SET status = 'ISSUE', updated_at = NOW()
+         WHERE id = $1`,
+        [spotId]
+      );
+
+      // Cancel/expire previous active reservation for this spot
+      if (reservation_id) {
+        await client.query(
+          `UPDATE reservations
+           SET status = 'EXPIRED'
+           WHERE id = $1 AND status = 'ACTIVE'`,
+          [reservation_id]
+        );
+      } else {
+        await client.query(
+          `UPDATE reservations
+           SET status = 'EXPIRED'
+           WHERE spot_id = $1 AND status = 'ACTIVE'`,
+          [spotId]
+        );
+      }
+
+      // Record issue in spot_issues table
+      const parsedUserId = parseInt(String(user_id), 10) || 1;
+      await client.query(
+        `INSERT INTO spot_issues (spot_id, spot_code, user_id, issue_type, created_at)
+         VALUES ($1, $2, $3, $4, NOW())`,
+        [spotId, cleanSpotCode, parsedUserId, reason || 'BLOCKED_OR_OCCUPIED']
+      );
+
+      return {
+        spot_code: cleanSpotCode,
+        status: 'ISSUE',
+      };
+    });
+
+    if (!result) {
+      return res.status(404).json({
+        success: false,
+        message: `Spot ${cleanSpotCode} not found`,
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: `Issue logged for spot ${cleanSpotCode}. Spot status marked as ISSUE.`,
+      spot: result,
+    });
+  } catch (error: any) {
+    console.error('[Booking Report Issue Error]:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to report spot issue',
+      error: error?.message,
+    });
+  }
+});
+
+
+
 

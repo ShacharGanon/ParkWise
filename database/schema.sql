@@ -1,6 +1,6 @@
- CREATE TYPE spot_type_enum AS ENUM ('REGULAR', 'ELECTRIC', 'ACCESSIBLE');
-CREATE TYPE spot_status_enum AS ENUM ('AVAILABLE', 'RESERVED', 'OCCUPIED');
-CREATE TYPE reservation_status_enum AS ENUM ('ACTIVE', 'EXPIRED');
+CREATE TYPE spot_type_enum AS ENUM ('REGULAR', 'ELECTRIC', 'ACCESSIBLE');
+CREATE TYPE spot_status_enum AS ENUM ('AVAILABLE', 'RESERVED', 'OCCUPIED', 'ISSUE');
+CREATE TYPE reservation_status_enum AS ENUM ('ACTIVE', 'EXPIRED', 'CANCELLED');
 
 -- Floors Table - Manages floor metadata and maximum capacity
 CREATE TABLE floors (

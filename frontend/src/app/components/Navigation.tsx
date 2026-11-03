@@ -11,6 +11,24 @@ import {
   Loader2,
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router';
+import { buildDynamicGarageSpots, DynamicSpot } from '../utils/spotLayout';
+
+const DEFAULT_GARAGE_SPOTS = [
+  { code: 'A01', type: 'accessible' as const, bay: 'left' as const, bayIndex: 0 },
+  { code: 'A02', type: 'accessible' as const, bay: 'left' as const, bayIndex: 1 },
+  { code: 'A03', type: 'regular' as const, bay: 'left' as const, bayIndex: 2 },
+  { code: 'A04', type: 'regular' as const, bay: 'left' as const, bayIndex: 3 },
+  { code: 'A05', type: 'regular' as const, bay: 'left' as const, bayIndex: 4 },
+  { code: 'A06', type: 'electric' as const, bay: 'left' as const, bayIndex: 5 },
+  { code: 'A07', type: 'electric' as const, bay: 'left' as const, bayIndex: 6 },
+  { code: 'A08', type: 'accessible' as const, bay: 'right' as const, bayIndex: 0 },
+  { code: 'A09', type: 'accessible' as const, bay: 'right' as const, bayIndex: 1 },
+  { code: 'A10', type: 'regular' as const, bay: 'right' as const, bayIndex: 2 },
+  { code: 'A11', type: 'regular' as const, bay: 'right' as const, bayIndex: 3 },
+  { code: 'A12', type: 'regular' as const, bay: 'right' as const, bayIndex: 4 },
+  { code: 'A13', type: 'electric' as const, bay: 'right' as const, bayIndex: 5 },
+  { code: 'A14', type: 'electric' as const, bay: 'right' as const, bayIndex: 6 },
+];
 
 type SpotType = 'available' | 'occupied' | 'electric' | 'assigned' | 'disabled';
 
@@ -20,26 +38,6 @@ interface NavigationStep {
   direction?: 'straight' | 'turn_left' | 'turn_right' | 'arrive';
   distance?: string;
 }
-
-interface SpotConfig {
-  code: string;
-  type: 'accessible' | 'electric' | 'regular';
-  bay: 'left' | 'right';
-  bayIndex: number; // 0 to 4
-}
-
-const GARAGE_SPOTS: SpotConfig[] = [
-  { code: 'A01', type: 'accessible', bay: 'left', bayIndex: 0 },
-  { code: 'A02', type: 'accessible', bay: 'left', bayIndex: 1 },
-  { code: 'A03', type: 'electric', bay: 'left', bayIndex: 2 },
-  { code: 'A04', type: 'electric', bay: 'left', bayIndex: 3 },
-  { code: 'A05', type: 'regular', bay: 'left', bayIndex: 4 },
-  { code: 'A06', type: 'regular', bay: 'right', bayIndex: 0 },
-  { code: 'A07', type: 'regular', bay: 'right', bayIndex: 1 },
-  { code: 'A08', type: 'regular', bay: 'right', bayIndex: 2 },
-  { code: 'A09', type: 'regular', bay: 'right', bayIndex: 3 },
-  { code: 'A10', type: 'regular', bay: 'right', bayIndex: 4 },
-];
 
 function SpotCell({
   code,
@@ -62,7 +60,7 @@ function SpotCell({
           <span className="text-xs font-black">{code}</span>
         </div>
         <span className="text-[8px] uppercase font-black bg-slate-950/20 px-1 rounded">
-          יעד
+          TARGET
         </span>
       </div>
     );
@@ -76,7 +74,7 @@ function SpotCell({
         <span className="text-[11px] font-medium text-white/70">{code}</span>
       </div>
       <span className="text-[8px] text-emerald-400/80 bg-emerald-500/10 px-1 rounded">
-        פנוי
+        FREE
       </span>
     </div>
   );
@@ -109,32 +107,59 @@ export default function Navigation() {
 
   const [steps, setSteps] = useState<NavigationStep[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [garageSpots, setGarageSpots] = useState<DynamicSpot[]>(DEFAULT_GARAGE_SPOTS);
 
-  const leftBaySpots = GARAGE_SPOTS.filter((s) => s.bay === 'left');
-  const rightBaySpots = GARAGE_SPOTS.filter((s) => s.bay === 'right');
-  const targetSpotConfig = GARAGE_SPOTS.find((s) => s.code === assignedSpot) || GARAGE_SPOTS[0];
+  useEffect(() => {
+    fetch('http://localhost:5000/api/spots/availability')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data?.spots && Array.isArray(data.spots) && data.spots.length > 0) {
+          const { allSpots } = buildDynamicGarageSpots(data.spots);
+          if (allSpots.length > 0) setGarageSpots(allSpots);
+        }
+      })
+      .catch((err) => console.warn('[Navigation] Live spots fetch error:', err));
+  }, []);
+
+  const leftBaySpots = garageSpots.filter((s) => s.bay === 'left');
+  const rightBaySpots = garageSpots.filter((s) => s.bay === 'right');
+  const targetSpotConfig = garageSpots.find((s) => s.code === assignedSpot) || garageSpots[0];
+  const maxRows = Math.max(leftBaySpots.length, rightBaySpots.length);
+  const targetRow = targetSpotConfig.bayIndex;
+  const straightDist = 6 + targetRow * 4;
+  const turnDirection = targetSpotConfig.bay === 'left' ? 'turn_left' : 'turn_right';
+  const sideText = targetSpotConfig.bay;
 
   // Fallback instructions if server is unreachable
   const fallbackSteps: NavigationStep[] = [
     {
       number: 1,
-      text: 'Drive straight 15m from the main entrance along the central lane.',
+      text: `Drive straight ${straightDist}m from the main entrance along the central one-way lane.`,
       direction: 'straight',
-      distance: '15m',
+      distance: `${straightDist}m`,
     },
     {
       number: 2,
-      text: `Follow the central lane and turn ${targetSpotConfig.bay} towards bay ${assignedSpot}.`,
-      direction: targetSpotConfig.bay === 'left' ? 'turn_left' : 'turn_right',
-      distance: '8m',
+      text: `Turn ${sideText} towards spot ${assignedSpot}.`,
+      direction: turnDirection,
+      distance: '4m',
     },
     {
       number: 3,
-      text: `Spot ${assignedSpot} is on your ${targetSpotConfig.bay}, marked with cyan indicator.`,
+      text: `Spot ${assignedSpot} is on your ${sideText}.`,
       direction: 'arrive',
-      distance: '3m',
+      distance: '2m',
     },
   ];
+
+  const handleIveParked = () => {
+    navigate('/active-session', {
+      state: {
+        ...location.state,
+        assignedSpot,
+      },
+    });
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -193,7 +218,7 @@ export default function Navigation() {
             >
               <X className="w-4 h-4 text-white" />
             </button>
-            <h1 className="text-white text-base font-semibold">ניווט לחניה {assignedSpot}</h1>
+            <h1 className="text-white text-base font-semibold">Navigation to Spot {assignedSpot}</h1>
           </div>
           <div className="px-2.5 py-1 rounded-full bg-white/10 text-cyan-300 text-[11px] font-medium flex items-center gap-1 border border-cyan-400/20">
             <span>Indoor Guidance</span>
@@ -201,58 +226,78 @@ export default function Navigation() {
         </div>
 
         {/* Parking Lot Map with Active Route Path */}
-        <div className="bg-indigo-900/40 backdrop-blur-md rounded-2xl p-3 border border-white/10 shadow-2xl mb-3 flex flex-col justify-between relative overflow-hidden">
+        <div className="bg-indigo-900/40 backdrop-blur-md rounded-2xl p-3 border border-white/10 shadow-2xl mb-3 max-h-[300px] flex flex-col relative overflow-hidden">
           
           {/* Entrance header */}
-          <div className="flex items-center justify-center gap-2 mb-2 pb-1 border-b border-white/10">
+          <div className="flex items-center justify-center gap-2 mb-2 pb-1 border-b border-white/10 flex-shrink-0">
             <span className="text-cyan-300 text-[11px] font-bold tracking-wider">
               Entry Gate
             </span>
           </div>
 
-          {/* Garage Layout: Left Bay (A01-A05) | Central Lane with Path | Right Bay (A06-A10) */}
-          <div className="grid grid-cols-7 gap-2 items-stretch py-1 relative">
-            
-            {/* Left Bay (3 cols) */}
-            <div className="col-span-3 flex flex-col justify-between gap-1">
-              {leftBaySpots.map((spot) => (
-                <SpotCell
-                  key={spot.code}
-                  code={spot.code}
-                  type={spot.type}
-                  isAssigned={spot.code === assignedSpot}
-                />
-              ))}
-            </div>
-
-            {/* Central Driving Lane with Dynamic Route Overlay (1 col) */}
-            <div className="col-span-1 relative flex flex-col items-center justify-between py-1 border-x border-dashed border-cyan-400/30 bg-indigo-950/40 rounded-lg overflow-hidden">
-              <span className="text-[8px] text-cyan-400/80 font-bold uppercase">נתיב</span>
+          {/* Garage Layout: Left Bay | Central Lane with Dynamic Route | Right Bay */}
+          <div className="overflow-y-auto pr-1">
+            <div className="grid grid-cols-7 gap-2 items-stretch py-1 relative">
               
-              {/* Animated Route Flow Dots */}
-              <div className="flex flex-col items-center gap-2 py-1 z-10">
-                <div className="w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,1)] animate-ping" />
-                <div className="w-1.5 h-1.5 rounded-full bg-cyan-300/80" />
-                <div className="w-1.5 h-1.5 rounded-full bg-cyan-300/60" />
-                <span className="text-cyan-300 text-xs font-bold">↓</span>
+              {/* Left Bay (3 cols) */}
+              <div className="col-span-3 flex flex-col gap-1.5">
+                {leftBaySpots.map((spot) => (
+                  <SpotCell
+                    key={spot.code}
+                    code={spot.code}
+                    type={spot.type}
+                    isAssigned={spot.code === assignedSpot}
+                  />
+                ))}
               </div>
 
-              {/* Turn Indicator pointing to the target bay */}
-              <div className="text-[9px] text-cyan-300 font-black animate-pulse">
-                {targetSpotConfig.bay === 'left' ? '← פנה' : 'פנה →'}
-              </div>
-            </div>
+              {/* Central Driving Lane with Lane Marker and Dynamic Turn Arrow aligned to Assigned Spot (1 col) */}
+              <div className="col-span-1 flex flex-col justify-between gap-1 border-x border-dashed border-cyan-400/30 bg-indigo-950/40 rounded-lg py-0.5">
+                {Array.from({ length: maxRows }).map((_, index) => {
+                  const isTargetRow = index === targetSpotConfig.bayIndex;
+                  const isBeforeTarget = index < targetSpotConfig.bayIndex;
 
-            {/* Right Bay (3 cols) */}
-            <div className="col-span-3 flex flex-col justify-between gap-1">
-              {rightBaySpots.map((spot) => (
-                <SpotCell
-                  key={spot.code}
-                  code={spot.code}
-                  type={spot.type}
-                  isAssigned={spot.code === assignedSpot}
-                />
-              ))}
+                  if (isTargetRow) {
+                    return (
+                      <div
+                        key={index}
+                        className="flex-1 flex items-center justify-center animate-pulse min-h-[32px]"
+                        title={targetSpotConfig.bay === 'left' ? 'Turn Left' : 'Turn Right'}
+                      >
+                        <div className="flex items-center justify-center text-[8px] font-black text-cyan-300 bg-cyan-500/25 rounded px-1 py-0.5 border border-cyan-400/50 shadow-[0_0_8px_rgba(34,211,238,0.5)] whitespace-nowrap">
+                          {targetSpotConfig.bay === 'left' ? '← TURN' : 'TURN →'}
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  if (isBeforeTarget) {
+                    return (
+                      <div key={index} className="flex-1 flex items-center justify-center min-h-[32px]">
+                        <span className="text-cyan-400/80 text-xs font-bold leading-none">↓</span>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div key={index} className="flex-1 flex items-center justify-center min-h-[32px]">
+                      <span className="text-white/20 text-xs leading-none">·</span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Right Bay (3 cols) */}
+              <div className="col-span-3 flex flex-col gap-1.5">
+                {rightBaySpots.map((spot) => (
+                  <SpotCell
+                    key={spot.code}
+                    code={spot.code}
+                    type={spot.type}
+                    isAssigned={spot.code === assignedSpot}
+                  />
+                ))}
+              </div>
             </div>
           </div>
         </div>
@@ -301,14 +346,7 @@ export default function Navigation() {
         {/* I've Parked Button */}
         <div className="mt-auto pt-4">
           <button 
-            onClick={() =>
-              navigate('/active-session', {
-                state: {
-                  ...location.state,
-                  assignedSpot,
-                },
-              })
-            }
+            onClick={handleIveParked}
             className="w-full bg-gradient-to-r from-cyan-400 to-blue-400 text-white py-4 rounded-2xl font-bold text-base shadow-lg shadow-cyan-900/40 hover:shadow-xl hover:shadow-cyan-900/50 hover:scale-[1.01] transition-all flex items-center justify-center gap-2"
           >
             I've Parked! <NavIcon className="w-5 h-5" />
