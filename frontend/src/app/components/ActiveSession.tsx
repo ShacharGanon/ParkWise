@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router';
+import { API_BASE_URL } from '../config';
 import { AlertTriangle, Car, Zap, Accessibility, CheckCircle2, RotateCw, Loader2 } from 'lucide-react';
 
 export default function ActiveSession() {
@@ -41,7 +42,7 @@ export default function ActiveSession() {
   const handleReportIssue = async () => {
     setIsReporting(true);
     try {
-      await fetch('http://localhost:5000/api/booking/report-issue', {
+      await fetch(`${API_BASE_URL}/api/booking/report-issue`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -64,7 +65,7 @@ export default function ActiveSession() {
   const handleReallocateSpot = async () => {
     setIsReallocating(true);
     try {
-      const response = await fetch('http://localhost:5000/api/booking/reserve', {
+      const response = await fetch(`${API_BASE_URL}/api/booking/reserve`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

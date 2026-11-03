@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Menu, Car, Zap, Accessibility, Check, RefreshCw, Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router';
+import { API_BASE_URL } from '../config';
 
 export type VehicleType = 'REGULAR' | 'ELECTRIC' | 'ACCESSIBLE';
 
@@ -67,7 +68,7 @@ export default function FindSpot() {
 
   const fetchAvailability = async () => {
     try {
-      const response = await fetch(`http://localhost:5000/api/spots/availability?_t=${Date.now()}`, {
+      const response = await fetch(`${API_BASE_URL}/api/spots/availability?_t=${Date.now()}`, {
         cache: 'no-store',
         headers: {
           'Cache-Control': 'no-cache, no-store, must-revalidate',
@@ -158,7 +159,7 @@ export default function FindSpot() {
     }
 
     try {
-      const response = await fetch('http://localhost:5000/api/booking/reserve', {
+      const response = await fetch(`${API_BASE_URL}/api/booking/reserve`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

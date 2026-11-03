@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router';
+import { API_BASE_URL } from '../config';
 import { ParkingSquare, AlertCircle } from 'lucide-react';
 
 export default function ParkingFull() {
@@ -15,7 +16,7 @@ export default function ParkingFull() {
     setIsChecking(true);
     setStatusMessage(null);
     try {
-      const response = await fetch('http://localhost:5000/api/spots/availability');
+      const response = await fetch(`${API_BASE_URL}/api/spots/availability`);
       if (response.ok) {
         const data = await response.json();
         // If specific vehicleType was requested, check that category

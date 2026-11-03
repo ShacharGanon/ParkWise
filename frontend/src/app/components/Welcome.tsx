@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { ChevronRight, ParkingSquare, Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router';
+import { API_BASE_URL } from '../config';
 
 export default function Welcome() {
   const navigate = useNavigate();
@@ -9,7 +10,7 @@ export default function Welcome() {
 
   // Pre-fetch lot capacity in the background on mount
   useEffect(() => {
-    fetch('http://localhost:5000/api/spots/availability')
+    fetch(`${API_BASE_URL}/api/spots/availability`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data && typeof data.total_available === 'number') {
@@ -32,7 +33,7 @@ export default function Welcome() {
 
     setIsChecking(true);
     try {
-      const response = await fetch('http://localhost:5000/api/spots/availability');
+      const response = await fetch(`${API_BASE_URL}/api/spots/availability`);
       if (response.ok) {
         const data = await response.json();
         if (data.total_available === 0) {
