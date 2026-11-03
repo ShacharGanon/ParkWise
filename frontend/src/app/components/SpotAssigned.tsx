@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { ArrowLeft, Zap, Accessibility, Loader2 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router';
+import { API_BASE_URL } from '../config';
 import { buildDynamicGarageSpots, DynamicSpot } from '../utils/spotLayout';
 
 const DEFAULT_GARAGE_SPOTS = [
@@ -84,7 +85,7 @@ export default function SpotAssigned() {
       if (allSpots.length > 0) setGarageSpots(allSpots);
     } else {
       // Fetch live spots from backend
-      fetch('http://localhost:5000/api/spots/availability')
+      fetch(`${API_BASE_URL}/api/spots/availability`)
         .then((res) => res.json())
         .then((data) => {
           if (data?.spots && Array.isArray(data.spots) && data.spots.length > 0) {
@@ -103,7 +104,7 @@ export default function SpotAssigned() {
   const handleCancelReservation = async () => {
     setIsCancelling(true);
     try {
-      await fetch('http://localhost:5000/api/booking/cancel', {
+      await fetch(`${API_BASE_URL}/api/booking/cancel`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

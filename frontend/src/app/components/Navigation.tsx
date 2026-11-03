@@ -11,6 +11,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router';
+import { API_BASE_URL } from '../config';
 import { buildDynamicGarageSpots, DynamicSpot } from '../utils/spotLayout';
 
 const DEFAULT_GARAGE_SPOTS = [
@@ -110,7 +111,7 @@ export default function Navigation() {
   const [garageSpots, setGarageSpots] = useState<DynamicSpot[]>(DEFAULT_GARAGE_SPOTS);
 
   useEffect(() => {
-    fetch('http://localhost:5000/api/spots/availability')
+    fetch(`${API_BASE_URL}/api/spots/availability`)
       .then((res) => res.json())
       .then((data) => {
         if (data?.spots && Array.isArray(data.spots) && data.spots.length > 0) {
@@ -165,7 +166,7 @@ export default function Navigation() {
     let isMounted = true;
     setIsLoading(true);
 
-    fetch(`http://localhost:5000/api/navigation/route?assigned_spot=${assignedSpot}&user_id=1`)
+    fetch(`${API_BASE_URL}/api/navigation/route?assigned_spot=${assignedSpot}&user_id=1`)
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP error ${res.status}`);
         return res.json();
