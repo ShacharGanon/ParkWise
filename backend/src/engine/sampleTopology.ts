@@ -39,10 +39,17 @@ export function createFloor1Graph(customSpots?: ParkingSpot[]): Graph {
   graph.addEdge("INTERSECTION_2", "A04", 3.0); // 11.0m (Electric, Row 3)
   graph.addEdge("INTERSECTION_2", "A09", 3.0); // 11.0m (Regular, Row 3)
 
-  // Row 4 (Farthest from entrance - 12.0m / 12.1m total)
+  // Row 4 (12.0m / 12.1m total)
   graph.addEdge("INTERSECTION_2", "A05", 4.0); // 12.0m (Regular, Row 4)
   graph.addEdge("INTERSECTION_2", "A10", 4.1); // 12.1m (Regular, Row 4)
 
+  // Row 5 (13.0m / 13.1m total)
+  graph.addEdge("INTERSECTION_2", "A11", 5.0); // 13.0m (Regular, Row 5)
+  graph.addEdge("INTERSECTION_2", "A12", 5.1); // 13.1m (Regular, Row 5)
+
+  // Row 6 (14.0m / 14.1m total)
+  graph.addEdge("INTERSECTION_2", "A13", 6.0); // 14.0m (Regular, Row 6)
+  graph.addEdge("INTERSECTION_2", "A14", 6.1); // 14.1m (Regular, Row 6)
+
   return graph;
 }
-
