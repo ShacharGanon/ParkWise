@@ -14,9 +14,13 @@ class ParkingSpotDetector:
     def __init__(self, yolo_confidence: float = 0.15):
         self.yolo_model = None
         try:
+            import os
             from ultralytics import YOLO
-            self.yolo_model = YOLO("yolov8n.pt")
-            print("[Detector] YOLO model initialized.")
+            model_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "yolov8n.pt"))
+            if not os.path.exists(model_path):
+                model_path = "yolov8n.pt"
+            self.yolo_model = YOLO(model_path)
+            print(f"[Detector] YOLO model initialized from {model_path}.")
         except Exception as e:
             print(f"[Detector] Running in high-precision visual mode: {e}")
         self.yolo_confidence = yolo_confidence
