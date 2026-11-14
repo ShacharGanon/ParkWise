@@ -46,8 +46,8 @@ export default function ParkingFull() {
   };
 
   return (
-    <div className="size-full bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-950">
-      <div className="w-full max-w-md h-full mx-auto flex flex-col items-center justify-center px-8 py-16 text-center">
+    <div dir="ltr" style={{ direction: 'ltr', textAlign: 'left' }} className="size-full bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-950">
+      <div dir="ltr" style={{ direction: 'ltr', textAlign: 'left' }} className="w-full max-w-md h-full mx-auto flex flex-col items-center justify-center px-8 py-16 text-center">
 
         {/* Icon */}
         <div className="relative mb-8">

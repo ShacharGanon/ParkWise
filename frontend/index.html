@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="he" dir="rtl">
+<html lang="en" dir="ltr" style="direction: ltr;">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>ParkWise</title>
-    <meta name="description" content="ParkWise - ניווט חכם ומציאת חניה בחניונים מקורים" />
+    <meta name="description" content="ParkWise - Intelligent Indoor Parking Navigation" />
     <meta name="robots" content="noindex, nofollow" />
 
     <!-- PWA Web App Manifest -->
@@ -16,17 +16,18 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="ParkWise" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-
     <!-- Favicon -->
-    <link rel="icon" type="image/png" href="/icon-192.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="shortcut icon" href="/favicon.ico" />
 
     <style>
       html, body {
         height: 100%;
         margin: 0;
         padding: 0;
+        direction: ltr !important;
+        text-align: left !important;
         -webkit-touch-callout: none;
         -webkit-user-select: none;
         user-select: none;
@@ -34,12 +35,14 @@
       }
       #root {
         height: 100%;
+        direction: ltr !important;
+        text-align: left !important;
       }
     </style>
   </head>
 
-  <body>
-    <div id="root"></div>
+  <body dir="ltr" style="direction: ltr; text-align: left;">
+    <div id="root" dir="ltr" style="direction: ltr; text-align: left;"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -1,6 +1,12 @@
 @custom-variant dark (&:is(.dark *));
 
+html, body, #root {
+  direction: ltr !important;
+  text-align: left !important;
+}
+
 :root {
+  direction: ltr !important;
   --font-size: 16px;
   --background: #ffffff;
   --foreground: oklch(0.145 0 0);

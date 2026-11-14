@@ -102,8 +102,8 @@ export default function ActiveSession() {
   };
 
   return (
-    <div className="size-full bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-950 font-sans">
-      <div className="w-full max-w-md h-full mx-auto flex flex-col px-6 py-10">
+    <div dir="ltr" style={{ direction: 'ltr', textAlign: 'left' }} className="size-full bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-950 font-sans">
+      <div dir="ltr" style={{ direction: 'ltr', textAlign: 'left' }} className="w-full max-w-md h-full mx-auto flex flex-col px-6 py-10">
         
         {/* Header */}
         <div className="flex items-center justify-between mb-8">
