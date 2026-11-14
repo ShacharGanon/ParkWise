@@ -234,11 +234,11 @@ export default function FindSpot() {
     : (isLoading ? '...' : 0);
 
   return (
-    <div className="size-full bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-950">
-      <div className="w-full max-w-md h-full mx-auto flex flex-col px-6 py-8">
+    <div dir="ltr" style={{ direction: 'ltr', textAlign: 'left' }} className="size-full bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-950">
+      <div dir="ltr" style={{ direction: 'ltr', textAlign: 'left' }} className="w-full max-w-md h-full mx-auto flex flex-col px-6 py-8">
 
         {/* Header */}
-        <div className="flex items-center justify-between mb-8">
+        <div dir="ltr" className="flex items-center justify-between mb-8">
           <div className="flex items-center gap-3">
             <button
               onClick={() => navigate('/')}

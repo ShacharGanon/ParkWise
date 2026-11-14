@@ -1,103 +1,104 @@
 # ParkWise 🚗🅿️
 > **Smart Indoor Parking Management & Real-Time Computer Vision System**
 
-מערכת חכמה לניהול חניון מקורה, הקצאת חניות אופטימלית לנהגים לפי סוג רכב, ניווט שלב-אחר-שלב ללא צורך ב-GPS, וניטור תפוסת חניות פיזית בזמן אמת באמצעות מצלמה וראייה ממוחשבת (Computer Vision).
+An intelligent indoor parking management platform featuring optimal spot allocation based on vehicle type, turn-by-turn indoor navigation without GPS requirements, and real-time physical spot occupancy monitoring using computer vision.
 
 ---
 
-## תוכן עניינים
-1. [ארכיטקטורת המערכת](#ארכיטקטורת-המערכת)
-2. [איך מערכת הראייה הממוחשבת (Computer Vision) עובדת?](#איך-מערכת-הראייה-הממוחשבת-computer-vision-עובדת)
-   - [זיהוי כניסת רכב ותפוסה](#1-זיהוי-כניסת-רכב-ותפוסה)
-   - [זיהוי יציאת רכב ופינוי חניה](#2-זיהוי-יציאת-רכב-ופינוי-חניה)
-   - [סנכרון מיידי לבסיס הנתונים](#3-סנכרון-מיידי-לבסיס-הנתונים-והאפליקציה)
-3. [מדריך הרצה מהיר (Docker)](#מדריך-הרצה-מהיר-עם-docker)
-4. [מדריך הרצה למפתחים (הרצה מקומית)](#מדריך-הרצה-למפתחים-local-development)
-5. [הפעלת מערכת הראייה הממוחשבת (CV)](#הפעלת-מערכת-הראייה-הממוחשבת-cv)
-6. [כיול חניות (Calibration) ודיאגנוסטיקה](#כיול-חניות-calibration-ודיאגנוסטיקה)
-7. [מבנה הפרויקט](#מבנה-הפרויקט)
+## Table of Contents
+1. [System Architecture](#system-architecture)
+2. [How the Computer Vision (CV) System Works](#how-the-computer-vision-cv-system-works)
+   - [Vehicle Entry & Occupancy Detection](#1-vehicle-entry--occupancy-detection)
+   - [Vehicle Exit & Spot Release Detection](#2-vehicle-exit--spot-release-detection)
+   - [Instant Database & Frontend Synchronization](#3-instant-database--frontend-synchronization)
+3. [Quick Start Guide (Docker)](#quick-start-guide-docker)
+4. [Local Development Setup](#local-development-setup)
+5. [Running the Computer Vision System](#running-the-computer-vision-system)
+6. [Dynamic Spot Calibration & Real-Time Sync](#dynamic-spot-calibration--real-time-sync)
+7. [Project Structure](#project-structure)
 
 ---
 
-## ארכיטקטורת המערכת
+## System Architecture
 
-המערכת בנויה מ-4 שכבות עצמאיות המתקשרות ביניהן:
+The platform consists of four decoupled services communicating seamlessly:
 
 ```
-[ מצלמת החניון (CV) ] 
-          │  (שולחת עדכוני תפוסה/פינוי חיים)
+[ Parking Lot Camera (CV) ] 
+          │  (Real-time occupancy & vacancy updates)
           ▼
-   [ שרת ה-Backend ] ◄───► [ מסד הנתונים PostgreSQL ]
+   [ Backend Server ] ◄───► [ PostgreSQL Database ]
           ▲
-          │  (הזמנת חניה, חישוב מסלול וניווט)
-   [ אפליקציית הנהג (Frontend) ]
+          │  (Spot reservations, route calculation & navigation)
+   [ Driver Web App (Frontend) ]
 ```
 
-* **האפליקציה (Frontend & Backend)**: עצמאית לחלוטין. הנהג מבקש חניה, האלגוריתם (Dijkstra) מוצא את החניה האופטימלית הפנויה במסד הנתונים לפי סוג הרכב (רגיל, טעינה חשמלית, נכים), ומציג ניווט פנימי שלב-אחר-שלב.
-* **המצלמה (Computer Vision)**: רצה ברקע כסוכן עצמאי, מנטרת את תאי החניה הפיזיים 30 פעמים בשנייה, ומעדכנת את מסד הנתונים בכל פעם שרכב נכנס או יוצא.
+* **Driver Web Application (Frontend & Backend)**: Fully independent web client and REST API. When a driver requests a parking spot, Dijkstra's algorithm allocates the optimal available spot according to vehicle category (Regular, EV Charging, or Accessible), presenting visual indoor navigation.
+* **Computer Vision Agent (Python / OpenCV)**: Operates autonomously in the background at 30 FPS, continuously inspecting physical parking spaces and sending real-time state changes to the database whenever a car parks or departs.
 
 ---
 
-## איך מערכת הראייה הממוחשבת (Computer Vision) עובדת?
+## How the Computer Vision (CV) System Works
 
-המצלמה משקיפה על החניון (או על שרטוט/דגם דמה) ומחלקת את הפריים לאזורי עניין מוגדרים מראש (**ROIs - Regions of Interest**) עבור כל תא חניה (`A01`, `A02` וכו').
+The camera overlooks the parking facility (or physical scale model/floor layout) and partitions the frame into predefined **Regions of Interest (ROIs)** for each individual spot (`A01`, `A02`, etc.).
 
-### 1. זיהוי כניסת רכב ותפוסה
-בכל פריים (30 FPS), האלגוריתם דוגם כל תא חניה ומחשב שני מדדים מתמטיים:
-* **שונות פיקסלים וניגודיות (Texture Variance & Contrast)**:
-  תא ריק הינו משטח אחיד וחלק (נייר/אספלט). כשרכב חונה בתא, הוא מביא עמו חלונות כהים, גג, פנסים וצללים שיוצרים שונות גבוהה (`Variance >= 30.0`).
-* **צפיפות קווי מתאר (Canny Edge Density)**:
-  גוף הרכב יוצר קווי מתאר חדים וברורים (`Edge Density >= 4.5%`). ברגע שהמדדים עוברים את הסף, החניה מסומנת מיד ב-**אדום (OCCUPIED)**.
+### 1. Vehicle Entry & Occupancy Detection
+In every frame (30 FPS), the computer vision algorithm evaluates two core mathematical metrics for each parking spot ROI:
+* **Texture Variance & Contrast**:
+  An empty parking spot presents a flat, uniform surface (asphalt or paper baseline). A parked vehicle introduces dark windshields, bodywork, headlights, and shadows, triggering high pixel variance (`Variance >= 30.0`).
+* **Canny Edge Density**:
+  The vehicle's contours and boundaries generate prominent, sharp edges (`Edge Density >= 4.5%`). When these thresholds are crossed, the spot transitions to **OCCUPIED (Red)**.
 
-### 2. זיהוי יציאת רכב ופינוי חניה
-* ברגע שהרכב יוצא מהחניה (או מורם מהדף), המשטח החלק והאחיד נחשף מחדש בפריים הבא (תוך פחות מ-0.05 שניות).
-* צפיפות הקווים והניגודיות צונחות לאפס.
-* האלגוריתם מזהה מיד **שינוי מצב (State Transition)**, צובע את החניה ב-**ירוק (FREE)**.
+### 2. Vehicle Exit & Spot Release Detection
+* Once the vehicle vacates the stall, the clean, uniform ground texture is restored in the subsequent frames (< 0.05 seconds latency).
+* Edge density and texture variance drop back to baseline levels.
+* The algorithm instantly registers a **State Transition**, switching the stall back to **AVAILABLE (Green)**.
 
-### 3. סנכרון מיידי לבסיס הנתונים והאפליקציה
-* ברגע שחניה משנה סטטוס (נתפסה או התפנתה), ה-CV שולח קריאת HTTP אסינכרונית לשרת:
+### 3. Instant Database & Frontend Synchronization
+* Whenever a spot changes state (occupied or released), the CV engine dispatches an asynchronous HTTP request:
   ```http
   POST /api/cv/spot-status
   Content-Type: application/json
+
   { "spot_code": "A01", "occupied": false }
   ```
-* מסד הנתונים מעדכן את הרשומה ל-`AVAILABLE` (או `OCCUPIED`).
-* מונה החניות הפנויות באפליקציה מתעדכן מיידית עבור הנהגים הבאים.
+* PostgreSQL immediately updates the spot status to `AVAILABLE` (or `OCCUPIED`).
+* Live polling on the frontend instantly reflects the updated available capacity for incoming drivers without requiring a page refresh.
 
 ---
 
-## מדריך הרצה מהיר עם Docker
+## Quick Start Guide (Docker)
 
-הדרך הפשוטה ביותר להריץ את כל המערכת (מסד נתונים, שרת ואפליקציה) בפקודה אחת:
+The fastest and recommended way to start the complete platform (PostgreSQL, Backend, and Frontend):
 
 ```bash
 docker compose up --build
 ```
 
-לאחר שההפעלה מסתיימת:
-* **אפליקציית הווב (Frontend)**: זמינה בכתובת [http://localhost:3000](http://localhost:3000) (או 5173).
-* **שרת ה-API (Backend)**: זמין בכתובת [http://localhost:5000](http://localhost:5000).
-* **מסד הנתונים (PostgreSQL)**: זמין בפורט `5432` עם הנתונים והטבלאות מאותחלים.
+Once initialized:
+* **Web Application (Frontend)**: Open [http://localhost:5173](http://localhost:5173) (or port 3000 depending on configuration).
+* **API Server (Backend)**: Accessible at [http://localhost:5000](http://localhost:5000).
+* **Database (PostgreSQL)**: Listening on port `5432` with pre-initialized schemas and seeds.
 
 ---
 
-## מדריך הרצה למפתחים (Local Development)
+## Local Development Setup
 
-אם תרצו להריץ את הרכיבים מקומית לפיתוח מהיר:
+To run services locally outside of Docker containers:
 
-### 1. הרמת מסד הנתונים (Postgres):
+### 1. Start the PostgreSQL Database:
 ```bash
 docker compose up db -d
 ```
 
-### 2. הרצת שרת ה-Backend:
+### 2. Run the Backend API:
 ```bash
 npm --prefix backend install
 npm --prefix backend run dev
 ```
 
-### 3. הרצת אפליקציית ה-Frontend:
-בחלון טרמינל נפרד:
+### 3. Run the Frontend Web Application:
+In a separate terminal:
 ```bash
 npm --prefix frontend install
 npm --prefix frontend run dev
@@ -105,80 +106,84 @@ npm --prefix frontend run dev
 
 ---
 
-## הפעלת מערכת הראייה הממוחשבת (CV)
+## Running the Computer Vision System
 
-מערכת הראייה הממוחשבת כתובה ב-Python.
+The computer vision subsystem is built with Python 3 and OpenCV.
 
-### 1. התקנת ספריות נדרשות (חד-פעמי):
+### 1. Install Dependencies:
 ```bash
 pip install -r computer-vision/requirements.txt
 ```
 
-### 2. הפעלת הניטור החי מהמצלמה:
+### 2. Start Live Monitoring:
 ```bash
 python3 computer-vision/main.py
 ```
-* ייפתח חלון וידאו המציג את שידור המצלמה החי.
-* כל החניות מנוטרות: תא פנוי יסומן ב-**ירוק**, ותא תפוס יסומן ב-**אדום**.
-* מקש **`q`**: סגירת החלון.
-* מקש **`r`**: טעינה מחדש של הקונפיגורציה בזמן ריצה.
+* A live video window opens showing real-time spot detection overlays:
+  * **Green bounding polygon**: Available spot.
+  * **Red bounding polygon**: Occupied spot.
+* Hotkeys:
+  * Press **`q`**: Exit the monitoring application.
+  * Press **`r`**: Hot-reload configuration without restarting.
 
 ---
 
-## כיול חניות דינמי (Calibration) וסנכרון מלא
+## Dynamic Spot Calibration & Real-Time Sync
 
-מערכת ParkWise כוללת כלי כיול מקצועי אינטראקטיבי המאפשר לטכנאי בשטח למפות חניון בכל סדר גודל (6, 10, 14 או יותר חניות) ללא צורך בעריכת שורת קוד:
+ParkWise features an interactive, visual calibration utility that empowers field operators to calibrate arbitrary multi-column parking garages (e.g., 6, 9, 14+ spots across multiple driving lanes) directly from live camera video:
 
-### 1. הפעלת כלי הכיול האינטראקטיבי:
+### 1. Launch the Calibration Tool:
 ```bash
 python3 computer-vision/calibrate.py
 ```
 
-### 2. יכולות כלי הכיול:
-* **וידאו חי בזמן אמת**: צפייה בשידור חי מהמצלמה החיצונית תוך כדי סימון.
-* **בחירת סוג חניה ויזואלית (Type Selector)**:
-  * לחיצה על כפתור במסך או מקשי מקלדת מהירים:
-    * `1` - נכים (`ACCESSIBLE`)
-    * `2` - רכב חשמלי (`ELECTRIC`)
-    * `3` - רכב רגיל (`REGULAR`)
-* **סימון חניות פשוט**: לחיצה על 4 פינות של חניה שומרת אותה ומקדמת אוטומטית לחניה הבאה.
-* **חישוב מרחקים אוטומטי מבוסס ראייה ממוחשבת**: המערכת מחשבת אוטומטית את מרחק החניה מהכניסה לפי מיקום ה-Y בפריים ומעדכנת את משקלי הניתוב.
-* **סנכרון מיידי מלא (`SAVE & SYNC`)**:
-  * לחיצה על כפתור **[SAVE & SYNC]** במסך (או מקש `s` / Space):
-    1. שומרת את ההגדרות לקובץ `spots_config.json`.
-    2. שולחת קריאת `POST /api/cv/sync-spots` ומעדכנת אוטומטית את מסד הנתונים (`PostgreSQL`) – סוגי חניות, משקלי מרחק ומחיקת חניות ישנות שלא קיימות בכיול החדש.
-    3. מפת החניון והניווט באפליקציה מתעדכנים מיידית לפי הכיול החדש!
+### 2. Calibration Features:
+* **Real-Time Video Stream**: Live camera preview during coordinate selection.
+* **Spot Type Selector**:
+  * Visual UI buttons or keyboard hotkeys:
+    * `1` - Accessible / Disabled (`ACCESSIBLE`)
+    * `2` - Electric Vehicle Charging (`ELECTRIC`)
+    * `3` - Standard / Sedan (`REGULAR`)
+  * The selected vehicle type remains locked until explicitly changed by the operator.
+* **4-Point Corner Calibration**: Click 4 corners for each spot. The tool automatically computes geometric centers and advances to the next spot code.
+* **Vision-Based Distance Estimation**: The system calculates the physical distance from the entrance gate along the Y-axis and updates the graph weights for Dijkstra routing.
+* **Instant Save & Database Sync (`SAVE & SYNC`)**:
+  * Pressing the on-screen **[SAVE & SYNC]** button (or `s` / Space):
+    1. Saves normalized spot coordinates and polygons to `spots_config.json`.
+    2. Sends a `POST /api/cv/sync-spots` request to sync PostgreSQL tables, pruning retired spots and inserting new spots.
+    3. The frontend dynamic garage map updates immediately to display the calibrated layout!
 
-### 3. מפת חניון דינמית וגמישה (Adaptive Layout):
-* מסגרת מפת החניון באפליקציה מתאימה את עצמה אוטומטית:
-  * בחניון קטן – המסגרת מתכווצת בגמישות ומסודרת ללא רווחים מיותרים.
-  * בחניון גדול – המסגרת מתרחבת עד לחסם מקסימלי ומאפשרת גלילה אנכית חלקה (Scroll).
-  * כותרת הכניסה (`Entry Gate`) מקובעת תמיד בראש המפה מעל נתיב הנסיעה.
+### 3. Adaptive Multi-Column Garage Layout:
+* The mobile-first map rendering engine automatically groups spots into physical columns and driving lanes based on horizontal coordinates ($X$-axis):
+  * Supports arbitrary column counts (e.g., 3 columns separated by 2 driving lanes).
+  * Places columns strictly from Left to Right (LTR) according to physical calibration coordinates.
+  * Turn arrows (`← TURN` or `TURN →`) point accurately toward the targeted stall.
 
-### בדיקת דיאגנוסטיקה וקריאות המצלמה בזמן אמת:
-לבדיקת ערכי הניגודיות והקצוות שמודדת המצלמה בכל חניה:
+### Diagnostics & Camera Readings:
+To inspect raw edge density, contrast, and threshold readings per spot:
 ```bash
 python3 computer-vision/diagnose.py
 ```
 
 ---
 
-## מבנה הפרויקט
+## Project Structure
 
 ```
 ParkWise/
-├── backend/                     # שרת Node.js / Express / TypeScript
+├── backend/                     # Node.js / Express / TypeScript REST API
 │   ├── src/
-│   │   ├── engine/              # אלגוריתם דייקסטרה והקצאת חניות חכמה
-│   │   ├── routes/              # נתיבי ה-API (הזמנות, ניווט, אימות ו-CV)
-│   │   └── services/            # שירותי ניווט פנימי ופקיעת הזמנות
-├── frontend/                    # אפליקציית לקוח React / Vite / TailwindCSS
-│   └── src/app/components/      # מסכי מציאת חניה, מפת חניון וניווט
-├── computer-vision/             # מנוע ראייה ממוחשבת ב-Python / OpenCV / YOLO
-│   ├── config/spots_config.json # קובץ קונפיגורציה חיצוני למיפוי החניות
-│   ├── calibrate.py             # כלי כיול חניות אינטראקטיבי
-│   ├── main.py                  # סקריפט ניטור וידאו חי וסנכרון לשרת
-│   └── src/                     # מודולי זיהוי תפוסה וקליינט API
-├── database/                    # סקריפטים של PostgreSQL (schema.sql, seed.sql)
-└── docker-compose.yml           # קונפיגורציית תזמור מלאה ב-Docker
+│   │   ├── engine/              # Dijkstra routing & vehicle-type spot allocator
+│   │   ├── routes/              # Booking, navigation, authentication & CV endpoints
+│   │   └── services/            # Indoor guidance & reservation expiration services
+├── frontend/                    # React / Vite / Tailwind CSS Web App
+│   ├── src/app/components/      # UI screens: Find Spot, Assigned Spot, Turn-by-Turn Navigation
+│   └── src/app/utils/           # Dynamic multi-column garage layout generator
+├── computer-vision/             # Python / OpenCV vision engine
+│   ├── config/spots_config.json # Calibrated parking spot polygons and metadata
+│   ├── calibrate.py             # Interactive GUI calibration utility
+│   ├── main.py                  # Live video processing & occupancy state machine
+│   └── diagnose.py              # Sensor & threshold diagnostics utility
+├── database/                    # PostgreSQL schemas (schema.sql, seed.sql)
+└── docker-compose.yml           # Multi-container Docker orchestration
 ```

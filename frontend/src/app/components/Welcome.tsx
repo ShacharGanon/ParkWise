@@ -57,8 +57,8 @@ export default function Welcome() {
   };
 
   return (
-    <div className="size-full flex items-center justify-center bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-950">
-      <div className="w-full max-w-md h-full flex flex-col items-center justify-between px-8 py-16">
+    <div dir="ltr" style={{ direction: 'ltr', textAlign: 'left' }} className="size-full flex items-center justify-center bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-950">
+      <div dir="ltr" style={{ direction: 'ltr', textAlign: 'left' }} className="w-full max-w-md h-full flex flex-col items-center justify-between px-8 py-16">
 
         {/* Top Section - Logo and Text */}
         <div className="flex-1 flex flex-col items-center justify-center gap-6">

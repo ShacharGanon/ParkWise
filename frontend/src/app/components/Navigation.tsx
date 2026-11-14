@@ -12,23 +12,18 @@ import {
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router';
 import { API_BASE_URL } from '../config';
-import { buildDynamicGarageSpots, DynamicSpot } from '../utils/spotLayout';
+import { buildDynamicGarageSpots, GarageLayout, DynamicSpot } from '../utils/spotLayout';
 
 const DEFAULT_GARAGE_SPOTS = [
-  { code: 'A01', type: 'accessible' as const, bay: 'left' as const, bayIndex: 0 },
-  { code: 'A02', type: 'accessible' as const, bay: 'left' as const, bayIndex: 1 },
-  { code: 'A03', type: 'regular' as const, bay: 'left' as const, bayIndex: 2 },
-  { code: 'A04', type: 'regular' as const, bay: 'left' as const, bayIndex: 3 },
-  { code: 'A05', type: 'regular' as const, bay: 'left' as const, bayIndex: 4 },
-  { code: 'A06', type: 'electric' as const, bay: 'left' as const, bayIndex: 5 },
-  { code: 'A07', type: 'electric' as const, bay: 'left' as const, bayIndex: 6 },
-  { code: 'A08', type: 'accessible' as const, bay: 'right' as const, bayIndex: 0 },
-  { code: 'A09', type: 'accessible' as const, bay: 'right' as const, bayIndex: 1 },
-  { code: 'A10', type: 'regular' as const, bay: 'right' as const, bayIndex: 2 },
-  { code: 'A11', type: 'regular' as const, bay: 'right' as const, bayIndex: 3 },
-  { code: 'A12', type: 'regular' as const, bay: 'right' as const, bayIndex: 4 },
-  { code: 'A13', type: 'electric' as const, bay: 'right' as const, bayIndex: 5 },
-  { code: 'A14', type: 'electric' as const, bay: 'right' as const, bayIndex: 6 },
+  // Left Column (Accessible)
+  { code: 'A01', type: 'accessible' as const, center_x: 0.11, center_y: 0.28 },
+  { code: 'A02', type: 'accessible' as const, center_x: 0.11, center_y: 0.48 },
+  // Middle Column (Electric)
+  { code: 'A03', type: 'electric' as const, center_x: 0.32, center_y: 0.25 },
+  { code: 'A04', type: 'electric' as const, center_x: 0.32, center_y: 0.43 },
+  // Right Column (Regular)
+  { code: 'A05', type: 'regular' as const, center_x: 0.53, center_y: 0.24 },
+  { code: 'A06', type: 'regular' as const, center_x: 0.53, center_y: 0.40 },
 ];
 
 type SpotType = 'available' | 'occupied' | 'electric' | 'assigned' | 'disabled';
@@ -54,29 +49,26 @@ function SpotCell({
 
   if (isAssigned) {
     return (
-      <div className="relative flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 font-bold shadow-[0_0_15px_rgba(34,211,238,0.8)] border border-white animate-pulse">
+      <div className="relative flex items-center justify-between px-2 py-1.5 rounded-lg bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 font-bold shadow-[0_0_15px_rgba(34,211,238,0.8)] border border-white animate-pulse">
         <div className="flex items-center gap-1">
-          {isAccessible && <Accessibility className="w-3.5 h-3.5 text-slate-950" strokeWidth={2.5} />}
-          {isElectric && <Zap className="w-3.5 h-3.5 text-amber-950 fill-amber-950" />}
+          {isAccessible && <Accessibility className="w-3 h-3 text-slate-950" strokeWidth={2.5} />}
+          {isElectric && <Zap className="w-3 h-3 text-amber-950 fill-amber-950" />}
           <span className="text-xs font-black">{code}</span>
         </div>
-        <span className="text-[8px] uppercase font-black bg-slate-950/20 px-1 rounded">
-          TARGET
+        <span className="text-[7px] uppercase font-black bg-slate-950/25 px-1 py-0.5 rounded leading-none">
+          YOURS
         </span>
       </div>
     );
   }
 
   return (
-    <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-white/5 border border-white/10">
+    <div className="flex items-center justify-center px-2 py-1.5 rounded-lg bg-white/5 border border-white/10">
       <div className="flex items-center gap-1">
         {isAccessible && <Accessibility className="w-3 h-3 text-blue-400" />}
         {isElectric && <Zap className="w-3 h-3 text-amber-400 fill-amber-400" />}
-        <span className="text-[11px] font-medium text-white/70">{code}</span>
+        <span className="text-[11px] font-medium text-white/80">{code}</span>
       </div>
-      <span className="text-[8px] text-emerald-400/80 bg-emerald-500/10 px-1 rounded">
-        FREE
-      </span>
     </div>
   );
 }
@@ -108,28 +100,26 @@ export default function Navigation() {
 
   const [steps, setSteps] = useState<NavigationStep[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [garageSpots, setGarageSpots] = useState<DynamicSpot[]>(DEFAULT_GARAGE_SPOTS);
+  const [layout, setLayout] = useState<GarageLayout>(() => buildDynamicGarageSpots(DEFAULT_GARAGE_SPOTS));
 
   useEffect(() => {
     fetch(`${API_BASE_URL}/api/spots/availability`)
       .then((res) => res.json())
       .then((data) => {
         if (data?.spots && Array.isArray(data.spots) && data.spots.length > 0) {
-          const { allSpots } = buildDynamicGarageSpots(data.spots);
-          if (allSpots.length > 0) setGarageSpots(allSpots);
+          setLayout(buildDynamicGarageSpots(data.spots));
         }
       })
       .catch((err) => console.warn('[Navigation] Live spots fetch error:', err));
   }, []);
 
-  const leftBaySpots = garageSpots.filter((s) => s.bay === 'left');
-  const rightBaySpots = garageSpots.filter((s) => s.bay === 'right');
-  const targetSpotConfig = garageSpots.find((s) => s.code === assignedSpot) || garageSpots[0];
-  const maxRows = Math.max(leftBaySpots.length, rightBaySpots.length);
-  const targetRow = targetSpotConfig.bayIndex;
+  const targetSpot = layout.allSpots.find((s) => s.code === assignedSpot) || layout.allSpots[0];
+  const targetColIdx = targetSpot?.columnIndex ?? 0;
+  const targetRow = targetSpot?.rowIndex ?? 0;
   const straightDist = 6 + targetRow * 4;
-  const turnDirection = targetSpotConfig.bay === 'left' ? 'turn_left' : 'turn_right';
-  const sideText = targetSpotConfig.bay;
+  const isLeftBay = targetColIdx === 0;
+  const turnDirection = isLeftBay ? 'turn_left' : 'turn_right';
+  const sideText = isLeftBay ? 'left' : 'right';
 
   // Fallback instructions if server is unreachable
   const fallbackSteps: NavigationStep[] = [
@@ -207,11 +197,11 @@ export default function Navigation() {
   }, [assignedSpot]);
 
   return (
-    <div className="size-full bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-950">
-      <div className="w-full max-w-md h-full mx-auto flex flex-col px-5 py-6">
+    <div dir="ltr" style={{ direction: 'ltr', textAlign: 'left' }} className="size-full bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-950">
+      <div dir="ltr" style={{ direction: 'ltr', textAlign: 'left' }} className="w-full max-w-md h-full mx-auto flex flex-col px-5 py-6">
 
         {/* Header */}
-        <div className="flex items-center justify-between mb-3">
+        <div dir="ltr" className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-3">
             <button
               onClick={() => navigate('/spot-assigned', { state: location.state })}
@@ -236,69 +226,75 @@ export default function Navigation() {
             </span>
           </div>
 
-          {/* Garage Layout: Left Bay | Central Lane with Dynamic Route | Right Bay */}
+          {/* Garage Layout: N columns with (N-1) lanes */}
           <div className="overflow-y-auto pr-1">
-            <div className="grid grid-cols-7 gap-2 items-stretch py-1 relative">
-              
-              {/* Left Bay (3 cols) */}
-              <div className="col-span-3 flex flex-col gap-1.5">
-                {leftBaySpots.map((spot) => (
-                  <SpotCell
-                    key={spot.code}
-                    code={spot.code}
-                    type={spot.type}
-                    isAssigned={spot.code === assignedSpot}
-                  />
-                ))}
-              </div>
+            <div dir="ltr" style={{ direction: 'ltr' }} className="flex items-stretch justify-center gap-2 py-1">
+              {layout.columns.map((colSpots, colIdx) => {
+                const isNotLastCol = colIdx < layout.columns.length - 1;
+                
+                // Active lane selection:
+                // If target column is 0 (leftmost column), lane 0 leads to it via Left Turn (← TURN).
+                // For other target columns (colIdx >= 1), the lane to the left of the column (lane targetColIdx - 1)
+                // leads to it via Right Turn (TURN →).
+                const isLaneLeadingToTarget =
+                  (targetColIdx === 0 && colIdx === 0) ||
+                  (targetColIdx > 0 && colIdx === targetColIdx - 1);
+                
+                const turnArrow = targetColIdx === 0 ? '← TURN' : 'TURN →';
 
-              {/* Central Driving Lane with Lane Marker and Dynamic Turn Arrow aligned to Assigned Spot (1 col) */}
-              <div className="col-span-1 flex flex-col justify-between gap-1 border-x border-dashed border-cyan-400/30 bg-indigo-950/40 rounded-lg py-0.5">
-                {Array.from({ length: maxRows }).map((_, index) => {
-                  const isTargetRow = index === targetSpotConfig.bayIndex;
-                  const isBeforeTarget = index < targetSpotConfig.bayIndex;
-
-                  if (isTargetRow) {
-                    return (
-                      <div
-                        key={index}
-                        className="flex-1 flex items-center justify-center animate-pulse min-h-[32px]"
-                        title={targetSpotConfig.bay === 'left' ? 'Turn Left' : 'Turn Right'}
-                      >
-                        <div className="flex items-center justify-center text-[8px] font-black text-cyan-300 bg-cyan-500/25 rounded px-1 py-0.5 border border-cyan-400/50 shadow-[0_0_8px_rgba(34,211,238,0.5)] whitespace-nowrap">
-                          {targetSpotConfig.bay === 'left' ? '← TURN' : 'TURN →'}
-                        </div>
-                      </div>
-                    );
-                  }
-
-                  if (isBeforeTarget) {
-                    return (
-                      <div key={index} className="flex-1 flex items-center justify-center min-h-[32px]">
-                        <span className="text-cyan-400/80 text-xs font-bold leading-none">↓</span>
-                      </div>
-                    );
-                  }
-
-                  return (
-                    <div key={index} className="flex-1 flex items-center justify-center min-h-[32px]">
-                      <span className="text-white/20 text-xs leading-none">·</span>
+                return (
+                  <div key={colIdx} className="contents">
+                    {/* Spot Column */}
+                    <div className="flex-1 flex flex-col gap-1.5 min-w-[75px]">
+                      {colSpots.map((spot) => (
+                        <SpotCell
+                          key={spot.code}
+                          code={spot.code}
+                          type={spot.type}
+                          isAssigned={spot.code === assignedSpot}
+                        />
+                      ))}
                     </div>
-                  );
-                })}
-              </div>
 
-              {/* Right Bay (3 cols) */}
-              <div className="col-span-3 flex flex-col gap-1.5">
-                {rightBaySpots.map((spot) => (
-                  <SpotCell
-                    key={spot.code}
-                    code={spot.code}
-                    type={spot.type}
-                    isAssigned={spot.code === assignedSpot}
-                  />
-                ))}
-              </div>
+                    {/* Driving Lane with Direction Arrow */}
+                    {isNotLastCol && (
+                      <div className="w-8 flex flex-col justify-between gap-1 border-x border-dashed border-cyan-400/30 bg-indigo-950/40 rounded-lg py-1 flex-shrink-0">
+                        {Array.from({ length: layout.maxRows }).map((_, rIdx) => {
+                          const isTargetRow = rIdx === targetRow && isLaneLeadingToTarget;
+                          const isBeforeTarget = rIdx < targetRow && isLaneLeadingToTarget;
+
+                          if (isTargetRow) {
+                            return (
+                              <div
+                                key={rIdx}
+                                className="flex-1 flex items-center justify-center animate-pulse min-h-[30px]"
+                              >
+                                <div className="text-[7px] font-black text-cyan-300 bg-cyan-500/30 rounded px-0.5 py-0.5 border border-cyan-400/50 whitespace-nowrap">
+                                  {turnArrow}
+                                </div>
+                              </div>
+                            );
+                          }
+
+                          if (isBeforeTarget) {
+                            return (
+                              <div key={rIdx} className="flex-1 flex items-center justify-center min-h-[30px]">
+                                <span className="text-cyan-400/80 text-xs font-bold leading-none">↓</span>
+                              </div>
+                            );
+                          }
+
+                          return (
+                            <div key={rIdx} className="flex-1 flex items-center justify-center min-h-[30px]">
+                              <span className="text-white/20 text-xs leading-none">·</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>

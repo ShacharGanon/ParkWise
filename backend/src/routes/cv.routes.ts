@@ -24,20 +24,24 @@ cvRouter.post('/sync-spots', async (req: Request, res: Response) => {
       const code = String(spot.spot_code || '').toUpperCase().trim();
       const type = String(spot.spot_type || 'REGULAR').toUpperCase().trim();
       const distanceWeight = typeof spot.distance_weight === 'number' ? spot.distance_weight : 10.0;
+      const centerX = Array.isArray(spot.center) ? spot.center[0] : (typeof spot.center_x === 'number' ? spot.center_x : null);
+      const centerY = Array.isArray(spot.center) ? spot.center[1] : (typeof spot.center_y === 'number' ? spot.center_y : null);
 
       if (!code) continue;
       activeCodes.push(code);
 
       // Upsert into parking_spots table
       const upsertResult = await query(
-        `INSERT INTO parking_spots (floor_id, spot_code, spot_type, status, distance_weight, updated_at)
-         VALUES (1, $1, $2, 'AVAILABLE', $3, NOW())
+        `INSERT INTO parking_spots (floor_id, spot_code, spot_type, status, distance_weight, center_x, center_y, updated_at)
+         VALUES (1, $1, $2, 'AVAILABLE', $3, $4, $5, NOW())
          ON CONFLICT (spot_code) DO UPDATE
          SET spot_type = EXCLUDED.spot_type,
              distance_weight = EXCLUDED.distance_weight,
+             center_x = EXCLUDED.center_x,
+             center_y = EXCLUDED.center_y,
              updated_at = NOW()
-         RETURNING id, spot_code, spot_type, status, distance_weight`,
-        [code, type, distanceWeight]
+         RETURNING id, spot_code, spot_type, status, distance_weight, center_x, center_y`,
+        [code, type, distanceWeight, centerX, centerY]
       );
 
       if (upsertResult.rows[0]) {
@@ -47,13 +51,22 @@ cvRouter.post('/sync-spots', async (req: Request, res: Response) => {
 
     // Clean up old spots that are no longer part of the new calibration layout!
     if (activeCodes.length > 0) {
-      // First clear or delete active reservations for spots being removed
+      // First expire/cancel active reservations for spots being removed
       await query(
         `UPDATE reservations
-         SET status = 'CANCELLED'
+         SET status = 'EXPIRED'
          WHERE spot_id IN (
            SELECT id FROM parking_spots WHERE spot_code != ALL($1::varchar[])
          ) AND status = 'ACTIVE'`,
+        [activeCodes]
+      );
+
+      // Delete reservations for spots being removed so FK constraint doesn't block deletion
+      await query(
+        `DELETE FROM reservations
+         WHERE spot_id IN (
+           SELECT id FROM parking_spots WHERE spot_code != ALL($1::varchar[])
+         )`,
         [activeCodes]
       );
 

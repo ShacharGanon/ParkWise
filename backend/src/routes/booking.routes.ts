@@ -46,7 +46,7 @@ bookingRouter.get('/availability', async (_req: Request, res: Response) => {
 
     // Also fetch the full list of spots for dynamic map rendering
     const allSpotsResult = await query(
-      `SELECT id, spot_code, spot_type, status, distance_weight
+      `SELECT id, spot_code, spot_type, status, distance_weight, center_x, center_y
        FROM parking_spots
        ORDER BY spot_code ASC`
     );

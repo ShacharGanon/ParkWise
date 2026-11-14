@@ -153,12 +153,6 @@ def main():
                 clicks.clear()
                 spot_counter += 1
 
-                # Smart auto-advance type recommendation
-                if spot_counter == 3 and current_spot_type == "ACCESSIBLE":
-                    current_spot_type = "ELECTRIC"
-                elif spot_counter == 5 and current_spot_type == "ELECTRIC":
-                    current_spot_type = "REGULAR"
-
     window_name = "ParkWise - Dynamic Spot Calibrator"
     cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
     cv2.setMouseCallback(window_name, mouse_callback)
