@@ -7,6 +7,7 @@ import {
   MapPin,
   Zap,
   Accessibility,
+  Car,
   Navigation as NavIcon,
   Loader2,
 } from 'lucide-react';
@@ -46,13 +47,15 @@ function SpotCell({
 }) {
   const isAccessible = type === 'accessible';
   const isElectric = type === 'electric';
+  const isRegular = type === 'regular';
 
   if (isAssigned) {
     return (
-      <div className="relative flex items-center justify-between px-2 py-1.5 rounded-lg bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 font-bold shadow-[0_0_15px_rgba(34,211,238,0.8)] border border-white animate-pulse">
+      <div className="relative flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 font-bold shadow-[0_0_15px_rgba(34,211,238,0.8)] border border-white animate-pulse">
         <div className="flex items-center gap-1">
           {isAccessible && <Accessibility className="w-3 h-3 text-slate-950" strokeWidth={2.5} />}
           {isElectric && <Zap className="w-3 h-3 text-amber-950 fill-amber-950" />}
+          {isRegular && <Car className="w-3 h-3 text-slate-950" strokeWidth={2.5} />}
           <span className="text-xs font-black">{code}</span>
         </div>
         <span className="text-[7px] uppercase font-black bg-slate-950/25 px-1 py-0.5 rounded leading-none">
@@ -67,6 +70,7 @@ function SpotCell({
       <div className="flex items-center gap-1">
         {isAccessible && <Accessibility className="w-3 h-3 text-blue-400" />}
         {isElectric && <Zap className="w-3 h-3 text-amber-400 fill-amber-400" />}
+        {isRegular && <Car className="w-3 h-3 text-slate-400" />}
         <span className="text-[11px] font-medium text-white/80">{code}</span>
       </div>
     </div>

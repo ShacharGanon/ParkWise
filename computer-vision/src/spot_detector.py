@@ -121,8 +121,8 @@ class ParkingSpotDetector:
                     edge_density = (edge_count / slot_pixel_count) * 100.0
 
                     # A car creates distinct interior texture + edges
-                    # Empty paper has low variance (< 20) and negligible interior edges (< 4%)
-                    if (variance >= 25.0 and edge_density >= 6.0) or edge_density >= 14.0 or variance >= 32.0:
+                    # Empty paper has low variance (< 19) and low interior edges (< 3.5%)
+                    if (variance >= 21.0 and edge_density >= 3.5) or edge_density >= 8.0 or variance >= 28.0:
                         is_occupied = True
                         confidence = 0.95
 
