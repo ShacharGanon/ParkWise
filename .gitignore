@@ -149,3 +149,7 @@ __pycache__/
 *.pt
 .pytest_cache/
 
+# Presentations and scripts
+Claude outputs/
+
+
