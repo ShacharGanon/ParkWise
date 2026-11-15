@@ -1,6 +1,7 @@
+import os
 import cv2
 import numpy as np
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 from ultralytics import YOLO
 
 class YOLOVehicleDetector:
@@ -12,7 +13,10 @@ class YOLOVehicleDetector:
 
     VEHICLE_CLASSES = {2: 'car', 3: 'motorcycle', 5: 'bus', 7: 'truck'}
 
-    def __init__(self, model_name: str = "yolov8n.pt", confidence_thresh: float = 0.15):
+    def __init__(self, model_name: Optional[str] = None, confidence_thresh: float = 0.15):
+        if model_name is None:
+            default_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "yolov8n.pt"))
+            model_name = default_path if os.path.exists(default_path) else "yolov8n.pt"
         print(f"[YOLO] Loading {model_name} neural network for vehicle detection...")
         self.model = YOLO(model_name)
         self.confidence_thresh = confidence_thresh

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { ArrowLeft, Zap, Accessibility, Loader2 } from 'lucide-react';
+import { ArrowLeft, Zap, Accessibility, Car, Loader2 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router';
 import { API_BASE_URL } from '../config';
 import { buildDynamicGarageSpots, GarageLayout } from '../utils/spotLayout';
@@ -27,13 +27,15 @@ function SpotCell({
 }) {
   const isAccessible = type === 'accessible';
   const isElectric = type === 'electric';
+  const isRegular = type === 'regular';
 
   if (isAssigned) {
     return (
-      <div className="relative flex items-center justify-between px-2.5 py-2 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 font-bold shadow-[0_0_18px_rgba(34,211,238,0.7)] border-2 border-white animate-pulse">
+      <div className="relative flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 font-bold shadow-[0_0_18px_rgba(34,211,238,0.7)] border-2 border-white animate-pulse">
         <div className="flex items-center gap-1">
           {isAccessible && <Accessibility className="w-3.5 h-3.5 text-slate-950" strokeWidth={2.5} />}
           {isElectric && <Zap className="w-3.5 h-3.5 text-amber-950 fill-amber-950" />}
+          {isRegular && <Car className="w-3.5 h-3.5 text-slate-950" strokeWidth={2.5} />}
           <span className="text-xs font-black tracking-wide">{code}</span>
         </div>
         <span className="text-[7.5px] uppercase font-black tracking-wider bg-slate-950/25 px-1 py-0.5 rounded leading-none">
@@ -49,6 +51,7 @@ function SpotCell({
       <div className="flex items-center gap-1.5">
         {isAccessible && <Accessibility className="w-3.5 h-3.5 text-blue-400" />}
         {isElectric && <Zap className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />}
+        {isRegular && <Car className="w-3.5 h-3.5 text-slate-400" />}
         <span className="text-xs font-semibold text-white/90">{code}</span>
       </div>
     </div>

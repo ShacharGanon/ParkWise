@@ -40,10 +40,10 @@ def calculate_spot_metrics(polygon_pts):
     center_x = round(sum(xs) / len(xs), 3)
     center_y = round(sum(ys) / len(ys), 3)
 
-    # Invert Y distance so closer to entrance (high Y) has lower distance
-    # Distance scales realistically from 7m (closest) to 25m (farthest)
+    # Closer to entrance (low Y at top of frame near A01/A08) has lower distance
+    # Distance scales realistically from 7m (closest at top) to 25m (farthest at bottom)
     clamped_y = max(0.05, min(0.95, center_y))
-    dist_weight = round(7.0 + (1.0 - clamped_y) * 18.0, 1)
+    dist_weight = round(7.0 + clamped_y * 18.0, 1)
 
     return center_x, center_y, dist_weight
 
