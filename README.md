@@ -3,6 +3,13 @@
 
 An intelligent indoor parking management platform featuring optimal spot allocation based on vehicle type, turn-by-turn indoor navigation without GPS requirements, and real-time physical spot occupancy monitoring using computer vision.
 
+## Screenshots
+
+![ParkWise app flow](screenshots/overview.png)
+
+| Find a Spot | Parking Map | Turn-by-Turn Navigation |
+|:---:|:---:|:---:|
+| <img src="screenshots/2-find-spot.png" width="250"> | <img src="screenshots/3-parking-map.png" width="250"> | <img src="screenshots/4-navigation.png" width="250"> |
 ---
 
 ## Table of Contents
